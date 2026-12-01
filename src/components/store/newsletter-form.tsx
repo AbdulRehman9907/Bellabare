@@ -1,0 +1,17 @@
+"use client";
+
+import { useActionState } from "react";
+import { subscribe } from "@/app/(store)/actions";
+
+export function NewsletterForm() {
+  const [state, action, pending] = useActionState(subscribe, null);
+  return (
+    <form action={action}>
+      <div className="flex border-b border-current">
+        <input name="email" type="email" required placeholder="Email address" className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-current/50" />
+        <button disabled={pending} className="px-2 text-sm font-medium hover:opacity-60">{pending ? "…" : "Subscribe"}</button>
+      </div>
+      {state && <p className={`mt-2 text-xs ${state.ok ? "opacity-80" : "text-[#ff9fb2]"}`}>{state.message}</p>}
+    </form>
+  );
+}

@@ -1,0 +1,148 @@
+import Link from "next/link";
+import type { Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+import { getSettings, getStorefront } from "@/lib/settings";
+import { cardSelect, toCard } from "@/lib/catalog";
+import { ProductCard } from "@/components/store/product-card";
+import { SortSelect } from "@/components/store/sort-select";
+import { cn } from "@/lib/utils";
+
+export const metadata = { title: "Shop" };
+
+type SP = { category?: string; q?: string; sort?: string; sale?: string; size?: string };
+
+const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "32B", "34B", "34C", "36C", "36D", "One Size"];
+
+export default async function ShopPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const [settings, sf, categories] = await Promise.all([
+    getSettings(),
+    getStorefront(),
+    db.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+  ]);
+  const current = categories.find((c) => c.slug === sp.category);
+
+  const where: Prisma.ProductWhereInput = { active: true };
+  if (current) where.categoryId = current.id;
+  if (sp.q) where.OR = [{ name: { contains: sp.q } }, { description: { contains: sp.q } }];
+  if (sp.size) where.sizes = { contains: sp.size };
+  if (sp.sale) where.compareAt = { not: null };
+
+  const orderBy: Prisma.ProductOrderByWithRelationInput[] =
+    sp.sort === "price-asc"
+      ? [{ price: "asc" }]
+      : sp.sort === "price-desc"
+        ? [{ price: "desc" }]
+        : sp.sort === "featured"
+          ? [{ featured: "desc" }, { createdAt: "desc" }]
+          : sp.sort === "rating"
+            ? [{ rating: "desc" }, { numReviews: "desc" }]
+          : [{ createdAt: "desc" }];
+
+  const products = await db.product.findMany({ where, orderBy, select: cardSelect });
+
+  const href = (patch: Partial<SP>) => {
+    const next = { ...sp, ...patch };
+    const params = new URLSearchParams();
+    Object.entries(next).forEach(([k, v]) => v && params.set(k, v));
+    const s = params.toString();
+    return `/shop${s ? `?${s}` : ""}`;
+  };
+
+  const title = sp.q ? `“${sp.q}”` : sp.sale ? "Sale" : current?.name ?? "Shop all";
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-4 md:px-8">
+      <div className="border-b border-line pb-8 pt-10">
+        <nav className="text-xs text-muted">
+          <Link href="/" className="hover:text-ink">Home</Link> / <Link href="/shop" className="hover:text-ink">Shop</Link>
+          {current && <> / <span className="text-ink">{current.name}</span></>}
+        </nav>
+        <h1 className="mt-4 font-serif text-5xl md:text-6xl">{title}</h1>
+        {current?.description && <p className="mt-3 max-w-xl text-[15px] text-muted">{current.description}</p>}
+      </div>
+
+      {/* Category pills */}
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto border-b border-line px-4 py-4 md:mx-0 md:px-0">
+        <Link href={href({ category: undefined })} className={cn("shrink-0 rounded-full border px-4 py-2 text-[13px]", !current ? "border-ink bg-ink text-paper" : "border-line hover:border-ink")}>
+          All
+        </Link>
+        {categories.map((c) => (
+          <Link
+            key={c.id}
+            href={href({ category: c.slug })}
+            className={cn("shrink-0 rounded-full border px-4 py-2 text-[13px]", current?.id === c.id ? "border-ink bg-ink text-paper" : "border-line hover:border-ink")}
+          >
+            {c.name}
+          </Link>
+        ))}
+      </div>
+
+      <div className="grid gap-10 py-8 md:grid-cols-[200px_1fr]">
+        <details className="group rounded-lg border border-line bg-white p-4 md:hidden">
+          <summary className="flex cursor-pointer items-center justify-between text-sm font-medium">
+            Filters {(sp.size || sp.sale) && <span className="text-xs text-wine">Active</span>}
+            <span className="text-muted transition-transform group-open:rotate-45">+</span>
+          </summary>
+          <div className="mt-4 space-y-6">
+            <FilterBody sp={sp} href={href} />
+          </div>
+        </details>
+        <aside className="hidden space-y-8 md:block">
+          <FilterBody sp={sp} href={href} />
+        </aside>
+
+
+        <div>
+          <div className="mb-6 flex items-center justify-between">
+            <p className="text-sm text-muted">{products.length} {products.length === 1 ? "style" : "styles"}</p>
+            <SortSelect value={sp.sort ?? "new"} />
+          </div>
+          {products.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-line py-24 text-center">
+              <p className="font-serif text-3xl">No matches</p>
+              <p className="mt-2 text-sm text-muted">Try removing a filter or searching for something else.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-x-3 gap-y-10 md:gap-x-4 lg:grid-cols-3">
+              {products.map((p) => (
+                <ProductCard key={p.id} product={toCard(p, sf.deal)} currency={settings.currency} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FilterBody({ sp, href }: { sp: SP; href: (patch: Partial<SP>) => string }) {
+  return (
+    <>
+      <div>
+        <p className="label mb-3">Size</p>
+        <div className="flex flex-wrap gap-1.5">
+          {SIZES.map((s) => (
+            <Link
+              key={s}
+              href={href({ size: sp.size === s ? undefined : s })}
+              className={cn("min-w-11 rounded-md border px-2.5 py-1.5 text-center text-xs", sp.size === s ? "border-ink bg-ink text-paper" : "border-line bg-white hover:border-ink")}
+            >
+              {s}
+            </Link>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="label mb-3">Offers</p>
+        <Link href={href({ sale: sp.sale ? undefined : "1" })} className="flex items-center gap-2 text-sm">
+          <span className={cn("h-4 w-4 rounded-sm border", sp.sale ? "border-ink bg-ink" : "border-line bg-white")} />
+          On sale
+        </Link>
+      </div>
+      {(sp.size || sp.sale || sp.q) && (
+        <Link href={href({ size: undefined, sale: undefined, q: undefined })} className="block text-sm link-underline">Clear filters</Link>
+      )}
+    </>
+  );
+}

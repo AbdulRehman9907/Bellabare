@@ -1,0 +1,300 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { createSession, destroySession, requireStaff } from "@/lib/auth";
+import { audit } from "@/lib/audit";
+import { assignableRoles, can, isStaffRole } from "@/lib/permissions";
+import { limit } from "@/lib/rate-limit";
+import { passwordError } from "@/lib/security";
+import { saveImage } from "@/lib/uploads";
+import { ORDER_STATUSES, slugify } from "@/lib/utils";
+import { sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { trackToken } from "@/lib/order-access";
+
+export type FormState = { ok?: boolean; error?: string; message?: string } | null;
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const int = (f: FormData, k: string) => {
+  const v = str(f, k);
+  return v === "" ? null : Math.round(Number(v));
+};
+
+/* ---------------- Auth ---------------- */
+
+export async function login(_: FormState, f: FormData): Promise<FormState> {
+  const email = str(f, "email").toLowerCase();
+  const limited = (await limit("login")) || (await limit("login", `admin:${email}`));
+  if (limited) return { error: limited };
+  const user = await db.user.findUnique({ where: { email } });
+  const ok = user ? await bcrypt.compare(str(f, "password"), user.password) : false;
+  if (!user || !ok || !isStaffRole(user.role)) return { error: "Incorrect email or password." };
+  if (!user.isActive) return { error: "This account has been deactivated." };
+  await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await createSession("admin", user);
+  await audit(user, "auth.login");
+  const next = str(f, "next");
+  redirect(next.startsWith("/admin") && !next.startsWith("//") ? next : "/admin");
+}
+
+export async function logout() {
+  await destroySession("admin");
+  redirect("/admin/login");
+}
+
+/* ---------------- Uploads ---------------- */
+
+export async function uploadImages(f: FormData): Promise<{ urls: string[]; error?: string }> {
+  await requireStaff("products");
+  const limited = await limit("upload");
+  if (limited) return { urls: [], error: limited };
+  const files = f.getAll("files").filter((x): x is File => x instanceof File && x.size > 0).slice(0, 10);
+  const urls: string[] = [];
+  for (const file of files) {
+    const res = await saveImage(file);
+    if (res.error) return { urls, error: res.error };
+    urls.push(res.url!);
+  }
+  return { urls };
+}
+
+/* ---------------- Products ---------------- */
+
+export async function saveProduct(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireStaff("products");
+  const id = str(f, "id");
+  const name = str(f, "name").slice(0, 120);
+  const price = int(f, "price");
+  const categoryId = str(f, "categoryId");
+  if (!name) return { error: "Name is required." };
+  if (price === null || price < 0) return { error: "Enter a valid price." };
+  if (!categoryId) return { error: "Choose a category." };
+
+  const compareAt = int(f, "compareAt");
+  let slug = slugify(str(f, "slug") || name);
+  if (await db.product.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+
+  let images: string[] = [];
+  let colors: { name: string; hex: string }[] = [];
+  try {
+    images = (JSON.parse(str(f, "images") || "[]") as string[]).filter((u) => typeof u === "string" && (u.startsWith("/") || u.startsWith("https://"))).slice(0, 12);
+    colors = (JSON.parse(str(f, "colors") || "[]") as { name: string; hex: string }[])
+      .filter((c) => c?.name && /^#[0-9a-fA-F]{6}$/.test(c.hex))
+      .map((c) => ({ name: String(c.name).slice(0, 40), hex: c.hex }));
+  } catch {
+    return { error: "Invalid image or colour data." };
+  }
+
+  const data = {
+    name,
+    slug,
+    description: str(f, "description").slice(0, 4000),
+    details: str(f, "details").slice(0, 4000),
+    price,
+    compareAt: compareAt && compareAt > price ? compareAt : null,
+    sku: str(f, "sku").slice(0, 40),
+    stock: Math.max(0, int(f, "stock") ?? 0),
+    sizes: str(f, "sizes").split(",").map((s) => s.trim().slice(0, 20)).filter(Boolean).join(","),
+    colors: JSON.stringify(colors),
+    images: JSON.stringify(images),
+    featured: f.get("featured") === "on",
+    active: f.get("active") === "on",
+    categoryId,
+  };
+
+  // Cost price is finance data: only super admins may set it; others leave it untouched
+  const cost = can(actor.role, "finance.view") && f.get("costPrice") !== null ? { costPrice: Math.max(0, int(f, "costPrice") ?? 0) } : {};
+  if (id) await db.product.update({ where: { id }, data: { ...data, ...cost } });
+  else await db.product.create({ data: { ...data, ...cost } });
+  await audit(actor, id ? "product.update" : "product.create", name);
+  revalidatePath("/", "layout");
+  redirect("/admin/products?saved=1");
+}
+
+export async function deleteProduct(id: string) {
+  const actor = await requireStaff("products.delete");
+  const p = await db.product.delete({ where: { id } });
+  await audit(actor, "product.delete", p.name);
+  revalidatePath("/", "layout");
+}
+
+export async function toggleProduct(id: string, field: "active" | "featured") {
+  const actor = await requireStaff("products");
+  const p = await db.product.findUniqueOrThrow({ where: { id } });
+  await db.product.update({ where: { id }, data: { [field]: !p[field] } });
+  await audit(actor, `product.${field}`, p.name, String(!p[field]));
+  revalidatePath("/", "layout");
+}
+
+export async function adjustStock(id: string, stock: number) {
+  const actor = await requireStaff("products");
+  const p = await db.product.update({ where: { id }, data: { stock: Math.max(0, Math.round(stock)) } });
+  await audit(actor, "product.stock", p.name, String(p.stock));
+  revalidatePath("/", "layout");
+}
+
+/* ---------------- Categories ---------------- */
+
+export async function saveCategory(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireStaff("categories");
+  const id = str(f, "id");
+  const name = str(f, "name").slice(0, 80);
+  if (!name) return { error: "Name is required." };
+  const slug = slugify(str(f, "slug") || name);
+  if (await db.category.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) return { error: "Another category already uses that slug." };
+  const data = {
+    name,
+    slug,
+    description: str(f, "description").slice(0, 300),
+    image: str(f, "image").slice(0, 500),
+    isActive: f.get("isActive") === "on",
+    showInMenu: f.get("showInMenu") === "on",
+  };
+  if (id) await db.category.update({ where: { id }, data });
+  else await db.category.create({ data: { ...data, sortOrder: await db.category.count() } });
+  await audit(actor, id ? "category.update" : "category.create", name);
+  revalidatePath("/", "layout");
+  return { ok: true, message: id ? "Category updated." : "Category created." };
+}
+
+/** Moves a category one place up or down; rewrites sortOrder as 0..n so ties can't stall it. */
+export async function moveCategory(id: string, dir: "up" | "down"): Promise<FormState> {
+  const actor = await requireStaff("categories");
+  const all = await db.category.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, name: true } });
+  const i = all.findIndex((c) => c.id === id);
+  const j = dir === "up" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= all.length) return { ok: true };
+  [all[i], all[j]] = [all[j], all[i]];
+  await db.$transaction(all.map((c, n) => db.category.update({ where: { id: c.id }, data: { sortOrder: n } })));
+  await audit(actor, "category.reorder", all[j].name);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Flips one of the category's visibility switches straight from the list. */
+export async function toggleCategory(id: string, field: "isActive" | "showInMenu"): Promise<FormState> {
+  const actor = await requireStaff("categories");
+  const c = await db.category.findUnique({ where: { id }, select: { isActive: true, showInMenu: true } });
+  if (!c) return { error: "That category no longer exists." };
+  const updated = await db.category.update({ where: { id }, data: { [field]: !c[field] } });
+  await audit(actor, `category.${field === "isActive" ? (updated.isActive ? "show" : "hide") : updated.showInMenu ? "menu.add" : "menu.remove"}`, updated.name);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+export async function deleteCategory(id: string): Promise<FormState> {
+  const actor = await requireStaff("categories");
+  const count = await db.product.count({ where: { categoryId: id } });
+  if (count > 0) return { error: `Move or delete its ${count} products first.` };
+  const c = await db.category.delete({ where: { id } });
+  await audit(actor, "category.delete", c.name);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/* ---------------- Orders ---------------- */
+
+export async function updateOrderStatus(id: string, status: string) {
+  const actor = await requireStaff("orders");
+  if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) return;
+  const order = await db.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
+  if (order.status === status) return;
+
+  await db.$transaction(async (tx) => {
+    // Return stock when cancelling, take it again when un-cancelling
+    const restock = status === "CANCELLED" && order.status !== "CANCELLED";
+    const destock = order.status === "CANCELLED" && status !== "CANCELLED";
+    if (restock || destock) {
+      for (const it of order.items) {
+        if (!it.productId) continue;
+        await tx.product.updateMany({ where: { id: it.productId }, data: { stock: restock ? { increment: it.quantity } : { decrement: it.quantity } } });
+      }
+      if (order.couponCode) {
+        await tx.coupon.updateMany({ where: { code: order.couponCode }, data: { usedCount: restock ? { decrement: 1 } : { increment: 1 } } });
+      }
+    }
+    await tx.order.update({
+      where: { id },
+      data: { status, ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date() } : {}) },
+    });
+  });
+  await audit(actor, "order.status", `BB-${order.number}`, `${order.status} → ${status}`);
+  if (["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(status)) {
+    sendEmailLater({
+      to: order.email,
+      ...templates.orderStatus({
+        name: order.name.split(" ")[0], number: order.number, status, courier: order.courierName, tracking: order.trackingNumber,
+        trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
+      }),
+    });
+  }
+  revalidatePath("/admin", "layout");
+}
+
+export async function deleteOrder(id: string) {
+  const actor = await requireStaff("orders.delete");
+  const o = await db.order.delete({ where: { id } });
+  await audit(actor, "order.delete", `BB-${o.number}`);
+  revalidatePath("/admin", "layout");
+  redirect("/admin/orders");
+}
+
+/* ---------------- Settings ---------------- */
+
+export async function saveSettings(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireStaff("settings");
+  const keys = ["storeName", "currency", "shippingFee", "freeShippingOver", "contactEmail", "contactPhone", "lowStockThreshold", "businessAddress", "returnDays", "deliveryTime"];
+  for (const key of keys) {
+    if (f.get(key) === null) continue;
+    const value = str(f, key).slice(0, 300);
+    await db.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+  }
+  await audit(actor, "settings.update");
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Settings saved." };
+}
+
+export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireStaff();
+  const current = str(f, "current");
+  const next = str(f, "next");
+  const err = passwordError(next);
+  if (err) return { error: err };
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+  if (!(await bcrypt.compare(current, user.password))) return { error: "Current password is incorrect." };
+  const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), tokenVersion: { increment: 1 } } });
+  await createSession("admin", updated);
+  await audit(actor, "auth.password_change");
+  return { ok: true, message: "Password updated. Other sessions were signed out." };
+}
+
+/** Team: Aura rules — no one creates SUPERADMINs; only SUPERADMIN creates ADMINs. */
+export async function addAdmin(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireStaff("team");
+  const name = str(f, "name").slice(0, 80);
+  const email = str(f, "email").toLowerCase();
+  const password = str(f, "password");
+  const role = str(f, "role") || "EMPLOYEE";
+  if (!name || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter a name and valid email." };
+  if (!assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't assign that role." };
+  const err = passwordError(password);
+  if (err) return { error: err };
+  if (await db.user.findUnique({ where: { email } })) return { error: "That email is already in use." };
+  await db.user.create({ data: { name, email, role, isVerified: true, createdById: actor.id, password: await bcrypt.hash(password, 12) } });
+  await audit(actor, "team.create", email, role);
+  revalidatePath("/admin/settings");
+  return { ok: true, message: `${name} can now sign in.` };
+}
+
+export async function removeAdmin(id: string) {
+  const actor = await requireStaff("team");
+  if (id === actor.id) return;
+  const target = await db.user.findUniqueOrThrow({ where: { id } });
+  if (target.role === "SUPERADMIN" || (target.role === "ADMIN" && actor.role !== "SUPERADMIN")) return;
+  // Deactivate rather than delete, and revoke sessions immediately
+  await db.user.update({ where: { id }, data: { isActive: false, tokenVersion: { increment: 1 } } });
+  await audit(actor, "team.deactivate", target.email);
+  revalidatePath("/admin/settings");
+}

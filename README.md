@@ -1,0 +1,84 @@
+# Bellabare
+
+Online store for intimates, nightwear, loungewear and everyday basics, with a full admin panel.
+Features and security rules are modelled on the Aura Store project, rebuilt for Next.js.
+
+**Stack:** Next.js 15 (App Router, server actions) · TypeScript · Tailwind CSS v4 · Prisma + SQLite · Zod · Vitest
+
+## Getting started
+
+```bash
+npm install
+cp .env.example .env      # then set AUTH_SECRET and ADMIN_PASSWORD
+npm run setup             # creates the database and loads sample data
+npm run dev               # http://localhost:3000
+```
+
+- Store: http://localhost:3000
+- Admin: http://localhost:3000/admin — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (a **super admin**).
+- With no email provider configured, emails (sign-up codes, reset links, order updates) are printed in the dev server console.
+
+Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (**wipes** products, orders, coupons and ledger, then reloads samples — never run on live data).
+
+## Storefront
+
+- Home page driven by the admin “Homepage” editor: promo bar with copyable code, hero, deal of the day with countdown, banners, trust strip, real reviews
+- Shop with category, size and sale filters, search, sorting (newest, bestsellers, top rated, price)
+- Live search (Ctrl K), quick view, wishlist drawer, mobile bottom nav, sticky add-to-bag on phones, gallery zoom, toasts
+- Product pages with reviews (star breakdown, “Verified buyer” badge), size guide, delivery info, structured data for Google
+- Checkout: cash on delivery, discount codes, saved details for signed-in customers
+- Customer accounts: sign-up with 6-digit email code, sign-in, forgot/reset password, profile & saved address, order history
+- Order tracking (`/track`) with order number + email or phone; signed tracking links in emails
+- Support form with FAQ, policy pages (delivery, returns, privacy, terms)
+
+## Admin panel
+
+| Area | What it does |
+| --- | --- |
+| Dashboard | 14-day revenue chart, orders by status, low stock, top sellers; net profit for super admins |
+| Orders | Status updates (with customer emails), courier & tracking, mark paid, print, manual orders for phone/WhatsApp sales |
+| Customers | Lifetime value, order history panel, block/unblock accounts, newsletter list |
+| Support | Inbox with statuses and internal notes |
+| Products / Categories | Image upload, sizes, colours, sale & cost prices, inline stock, featured/visible toggles |
+| Reviews | Hide, show or delete reviews (ratings recalculate) |
+| Homepage | Edit promo bar, hero, deal of the day, banners, trust strip |
+| Coupons | Percentage / fixed / free delivery, min order, max discount, dates, per-customer and total limits |
+| Ledger | Expenses by category, payment accounts (cash/bank/wallet), transfers, profit & margin |
+| Partners | Capital per partner, profit split by capital, equally, or custom % |
+| Team | Add/edit/deactivate staff |
+| Audit log | Every admin change: who, what, when |
+
+### Roles
+
+| | Employee | Admin | Super admin |
+| --- | :-: | :-: | :-: |
+| Orders, products, coupons, homepage, reviews, support | ✓ | ✓ | ✓ |
+| Delete products/orders, categories, customers, team (employees), settings, audit log | | ✓ | ✓ |
+| Ledger, partners, profit & cost figures, manage admins | | | ✓ |
+
+Super admins can't be created or edited from the panel, and nobody can raise their own role. Full matrix: Admin → *Roles & permissions*.
+
+## Security
+
+- **Sessions:** signed HTTP-only cookies (staff 12h, customers 30d). Every request re-checks the database, so deactivating someone or changing their role/password signs them out immediately.
+- **Server actions:** every admin action re-checks the role on the server and writes to the audit log. Next.js also rejects cross-site action calls.
+- **Passwords:** bcrypt (cost 12). Must have 8+ characters with upper, lower, number and symbol.
+- **Codes & reset links:** one-time codes and reset tokens are stored hashed. Codes expire in 10 minutes with 5 attempts; links expire in 30 minutes.
+- **Account privacy:** sign-up, sign-in and forgot-password never reveal whether an email is registered, and response times are equalised.
+- **Rate limits** per IP on sign-in, codes, password reset, coupons, reviews, support, tracking, checkout, uploads and newsletter. These are in-memory; use Redis if you run more than one server.
+- **Checkout integrity:** prices, deals, discounts and delivery are recalculated on the server. Stock and coupon usage are taken atomically, so the last item can't be sold twice. Cost prices never reach the browser.
+- **Coupon abuse:** per-customer limits match by account, email and phone; cancelling an order returns the use.
+- **Guest tracking:** needs the order number plus the email or phone used. Tracking by phone shows a masked address. The "not found" message is identical either way, so order numbers can't be probed.
+- **Uploads:** checked by the file's actual bytes (JPG/PNG/WebP/GIF/AVIF only — never SVG), 5 MB max, stored under random names.
+- **Headers:** Content-Security-Policy, X-Frame-Options DENY, nosniff, strict referrer, permissions policy, HSTS in production. Admin and account pages are `no-store` and `noindex`.
+- **Input validation:** Zod schemas on every public input, and Pakistani mobile numbers are validated.
+
+## Production checklist
+
+1. Set a random `AUTH_SECRET` (32+ chars) — the app refuses to start in production without it:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+2. Set `SITE_URL` to your domain (used in email links).
+3. Configure one email provider: `BREVO_API_KEY`, `RESEND_API_KEY`, or `SMTP_*` (tried in that order, like Aura).
+4. Use PostgreSQL for real traffic: change `provider` in `prisma/schema.prisma`, set `DATABASE_URL`, run `npm run db:push`.
+5. Keep `storage/uploads/` on a persistent disk (or move uploads to Cloudinary/S3).
+6. Change the seeded admin password from **Settings** after the first sign-in.

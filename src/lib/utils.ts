@@ -1,0 +1,50 @@
+export type Color = { name: string; hex: string };
+
+export function parseJSON<T>(value: string | null | undefined, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function productImages(images: string): string[] {
+  return parseJSON<string[]>(images, []);
+}
+
+export function productColors(colors: string): Color[] {
+  return parseJSON<Color[]>(colors, []);
+}
+
+export function productSizes(sizes: string): string[] {
+  return sizes
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function formatPrice(amount: number, currency = "Rs.") {
+  const v = `${currency} ${Math.abs(amount).toLocaleString("en-US")}`;
+  return amount < 0 ? `−${v}` : v;
+}
+
+export function slugify(input: string) {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-");
+}
+
+export function cn(...classes: (string | false | null | undefined)[]) {
+  return classes.filter(Boolean).join(" ");
+}
+
+export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export function formatDate(d: Date | string) {
+  return new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}

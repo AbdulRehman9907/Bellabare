@@ -1,0 +1,73 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { ExternalLink, Pencil, Trash2 } from "lucide-react";
+import { adjustStock, deleteProduct, toggleProduct } from "@/app/admin/actions";
+import { cn } from "@/lib/utils";
+
+export function ToggleSwitch({ id, field, on }: { id: string; field: "active" | "featured"; on: boolean }) {
+  const [pending, start] = useTransition();
+  const [value, setValue] = useState(on);
+  return (
+    <button
+      role="switch"
+      aria-checked={value}
+      disabled={pending}
+      onClick={() => {
+        setValue((v) => !v);
+        start(() => toggleProduct(id, field));
+      }}
+      className={cn("relative h-5 w-9 rounded-full transition-colors", value ? "bg-ink" : "bg-stone")}
+    >
+      <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all", value ? "left-[18px]" : "left-0.5")} />
+    </button>
+  );
+}
+
+export function StockInput({ id, stock, low }: { id: string; stock: number; low: number }) {
+  const [value, setValue] = useState(String(stock));
+  const [pending, start] = useTransition();
+  const n = Number(value);
+  return (
+    <input
+      type="number"
+      min={0}
+      value={value}
+      disabled={pending}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => {
+        if (Number(value) !== stock && value !== "") start(() => adjustStock(id, Number(value)));
+      }}
+      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+      className={cn(
+        "h-8 w-20 rounded-md border bg-white px-2 text-sm tabular-nums outline-none focus:border-ink",
+        n === 0 ? "border-wine/40 text-wine" : n <= low ? "border-[#E0C88F] text-[#7A5A16]" : "border-line"
+      )}
+    />
+  );
+}
+
+export function ProductRowActions({ id, slug, name, canDelete }: { id: string; slug: string; name: string; canDelete: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex items-center justify-end gap-1">
+      <Link href={`/product/${slug}`} target="_blank" title="View in store" className="p-2 text-muted hover:text-ink">
+        <ExternalLink size={15} />
+      </Link>
+      <Link href={`/admin/products/${id}`} title="Edit" className="p-2 text-muted hover:text-ink">
+        <Pencil size={15} />
+      </Link>
+      {canDelete && <button
+        title="Delete"
+        disabled={pending}
+        onClick={() => {
+          if (confirm(`Delete “${name}”? Past orders keep their line items.`)) start(() => deleteProduct(id));
+        }}
+        className="p-2 text-muted hover:text-wine"
+      >
+        <Trash2 size={15} />
+      </button>}
+    </div>
+  );
+}

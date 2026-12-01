@@ -1,0 +1,122 @@
+import "server-only";
+import nodemailer from "nodemailer";
+
+/**
+ * Same delivery chain as Aura: Brevo HTTP API → Resend API → SMTP (nodemailer).
+ * With nothing configured (local dev), emails are printed to the server console instead.
+ */
+
+type Mail = { to: string; subject: string; html: string; text: string };
+
+const FROM_NAME = process.env.EMAIL_FROM_NAME || "Bellabare";
+const FROM_ADDR = process.env.EMAIL_FROM || "no-reply@bellabare.com";
+
+async function viaBrevo(m: Mail) {
+  if (!process.env.BREVO_API_KEY) return false;
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json" },
+    body: JSON.stringify({ sender: { name: FROM_NAME, email: FROM_ADDR }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}`);
+  return true;
+}
+
+async function viaResend(m: Mail) {
+  if (!process.env.RESEND_API_KEY) return false;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+  });
+  if (!res.ok) throw new Error(`Resend ${res.status}`);
+  return true;
+}
+
+async function viaSmtp(m: Mail) {
+  if (!process.env.SMTP_HOST) return false;
+  const transport = nodemailer.createTransport({
+    host: process.env.SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: Number(process.env.SMTP_PORT) === 465,
+    auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+  });
+  await transport.sendMail({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: m.to, subject: m.subject, html: m.html, text: m.text });
+  return true;
+}
+
+export async function sendEmail(m: Mail) {
+  for (const provider of [viaBrevo, viaResend, viaSmtp]) {
+    try {
+      if (await provider(m)) return true;
+    } catch (e) {
+      console.error(`[email] ${provider.name} failed, trying next provider:`, (e as Error).message);
+    }
+  }
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`\n[email:dev] To: ${m.to}\nSubject: ${m.subject}\n${m.text}\n`);
+    return true;
+  }
+  console.error("[email] No provider configured; email not sent:", m.subject);
+  return false;
+}
+
+/** Fire-and-forget so slow providers never block a request. */
+export function sendEmailLater(m: Mail) {
+  void sendEmail(m).catch((e) => console.error("[email] send failed", e));
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function layout(title: string, body: string) {
+  return `<!doctype html><html><body style="margin:0;background:#f7f3ee;font-family:Helvetica,Arial,sans-serif;color:#1c1a17">
+  <div style="max-width:520px;margin:0 auto;padding:40px 24px">
+    <p style="font-family:Georgia,serif;font-size:28px;margin:0 0 32px">Bellabare</p>
+    <h1 style="font-size:20px;font-weight:600;margin:0 0 16px">${esc(title)}</h1>
+    ${body}
+    <p style="margin-top:40px;font-size:12px;color:#6e675e">Bellabare · Discreet packaging on every order</p>
+  </div></body></html>`;
+}
+
+export const templates = {
+  otp(name: string, code: string) {
+    return {
+      subject: `${code} is your Bellabare verification code`,
+      text: `Hi ${name}, your Bellabare verification code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this email.`,
+      html: layout("Verify your email", `<p>Hi ${esc(name)}, use this code to finish creating your account:</p>
+        <p style="font-size:32px;letter-spacing:8px;font-weight:600;background:#fff;border:1px solid #ddd4c8;padding:16px;text-align:center">${code}</p>
+        <p style="font-size:13px;color:#6e675e">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
+    };
+  },
+  reset(name: string, url: string) {
+    return {
+      subject: "Reset your Bellabare password",
+      text: `Hi ${name}, reset your password here (valid for 30 minutes): ${url}`,
+      html: layout("Reset your password", `<p>Hi ${esc(name)}, click below to choose a new password. The link is valid for 30 minutes.</p>
+        <p><a href="${esc(url)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">Reset password</a></p>
+        <p style="font-size:13px;color:#6e675e">If you didn't ask for this, no action is needed.</p>`),
+    };
+  },
+  orderPlaced(o: { name: string; number: number; total: string; trackUrl: string }) {
+    return {
+      subject: `Order BB-${o.number} received`,
+      text: `Thanks ${o.name}! We've received order BB-${o.number} (${o.total}, cash on delivery). Track it: ${o.trackUrl}`,
+      html: layout(`Thank you, ${o.name}`, `<p>We've received your order <strong>BB-${o.number}</strong>. Total due on delivery: <strong>${esc(o.total)}</strong>.</p>
+        <p>We'll call to confirm before dispatch.</p>
+        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">Track your order</a></p>`),
+    };
+  },
+  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string }) {
+    const extra = o.tracking ? `<p>Courier: ${esc(o.courier || "")} · Tracking number: <strong>${esc(o.tracking)}</strong></p>` : "";
+    return {
+      subject: `Order BB-${o.number} is ${o.status.toLowerCase()}`,
+      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking ? `Tracking: ${o.tracking}. ` : ""}Track: ${o.trackUrl}`,
+      html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}
+        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">View order</a></p>`),
+    };
+  },
+};
+
+export function siteUrl() {
+  return (process.env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+}

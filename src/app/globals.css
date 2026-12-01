@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+@theme {
+  /* Bellabare palette: chalk + powder surfaces, aubergine ink, cherry used sparingly */
+  --color-paper: #f6f4f3;
+  --color-sand: #ebe3e1;
+  --color-stone: #dfd4d2;
+  --color-line: #d9cfcd;
+  --color-ink: #2b1a25;
+  --color-muted: #77666f;
+  --color-wine: #b4153a;
+  --color-wine-dark: #8f0f2d;
+  --color-olive: #4d5c52;
+
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-bodoni), ui-serif, Georgia, serif;
+
+  --tracking-label: 0;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, .font-serif {
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+::selection {
+  background: var(--color-wine);
+  color: var(--color-paper);
+}
+
+@utility label {
+  @apply text-[13px] font-medium;
+}
+@utility btn {
+  @apply inline-flex h-11 items-center justify-center gap-2 rounded-full px-6 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-dark {
+  @apply btn bg-ink text-paper hover:bg-ink/85;
+}
+@utility btn-light {
+  @apply btn border border-ink text-ink hover:bg-ink hover:text-paper;
+}
+@utility btn-wine {
+  @apply btn bg-wine text-paper hover:bg-wine-dark;
+}
+@utility field {
+  @apply h-11 w-full rounded-md border border-line bg-white px-3 text-base sm:text-sm outline-none transition-colors placeholder:text-muted/70 focus:border-ink;
+}
+@utility link-underline {
+  @apply underline decoration-line underline-offset-4 transition-colors hover:decoration-ink;
+}
+
+textarea.field {
+  height: auto;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+/* Admin palette: cooler and quieter than the storefront */
+.admin {
+  --color-paper: #f3f2f1;
+  --color-sand: #e9e6e5;
+  --color-line: #e0dcdb;
+  --color-muted: #71656b;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media print {
+  .admin aside,
+  .admin .print\:hidden {
+    display: none !important;
+  }
+  .admin .lg\:pl-60 {
+    padding-left: 0 !important;
+  }
+}
+
+@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slide-in { from { transform: translateX(100%) } to { transform: translateX(0) } }
+@keyframes slide-in-left { from { transform: translateX(-100%) } to { transform: translateX(0) } }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-12px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(16px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes marquee { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+:focus-visible { outline: 2px solid var(--color-wine); outline-offset: 2px; }
