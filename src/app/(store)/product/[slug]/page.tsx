@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const p = await db.product.findUnique({ where: { slug }, select: { name: true, description: true, images: true } });
   if (!p) return {};
   const img = productImages(p.images)[0];
-  return { title: p.name, description: p.description.slice(0, 160), openGraph: img?.startsWith("/uploads") ? { images: [img] } : undefined };
+  return { title: p.name, description: p.description.slice(0, 160), openGraph: img && (img.startsWith("/uploads") || img.startsWith("https://")) ? { images: [img] } : undefined };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {

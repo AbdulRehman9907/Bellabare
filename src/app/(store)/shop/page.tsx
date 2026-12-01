@@ -24,7 +24,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
 
   const where: Prisma.ProductWhereInput = { active: true };
   if (current) where.categoryId = current.id;
-  if (sp.q) where.OR = [{ name: { contains: sp.q } }, { description: { contains: sp.q } }];
+  if (sp.q) where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { description: { contains: sp.q, mode: "insensitive" } }];
   if (sp.size) where.sizes = { contains: sp.size };
   if (sp.sale) where.compareAt = { not: null };
 

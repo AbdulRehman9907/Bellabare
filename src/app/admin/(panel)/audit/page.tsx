@@ -13,7 +13,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const q = sp.q?.trim().slice(0, 60);
   const page = Math.max(1, Number(sp.page) || 1);
-  const where = q ? { OR: [{ action: { contains: q } }, { actorName: { contains: q } }, { target: { contains: q } }] } : {};
+  const where = q ? { OR: [{ action: { contains: q, mode: "insensitive" as const } }, { actorName: { contains: q, mode: "insensitive" as const } }, { target: { contains: q, mode: "insensitive" as const } }] } : {};
   const [logs, total] = await Promise.all([
     db.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE }),
     db.auditLog.count({ where }),

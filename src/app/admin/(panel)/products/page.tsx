@@ -18,7 +18,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const settings = await getSettings();
   const where: Prisma.ProductWhereInput = {};
-  if (sp.q) where.OR = [{ name: { contains: sp.q } }, { sku: { contains: sp.q } }];
+  if (sp.q) where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { sku: { contains: sp.q, mode: "insensitive" } }];
   if (sp.category) where.categoryId = sp.category;
   if (sp.filter === "draft") where.active = false;
   if (sp.filter === "low") where.stock = { lte: settings.lowStockThreshold };

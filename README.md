@@ -3,14 +3,14 @@
 Online store for intimates, nightwear, loungewear and everyday basics, with a full admin panel.
 Features and security rules are modelled on the Aura Store project, rebuilt for Next.js.
 
-**Stack:** Next.js 15 (App Router, server actions) · TypeScript · Tailwind CSS v4 · Prisma + SQLite · Zod · Vitest
+**Stack:** Next.js 15 (App Router, server actions) · TypeScript · Tailwind CSS v4 · Prisma + Postgres (Neon) · Vercel Blob · Zod · Vitest
 
 ## Getting started
 
 ```bash
 npm install
-cp .env.example .env      # then set AUTH_SECRET and ADMIN_PASSWORD
-npm run setup             # creates the database and loads sample data
+cp .env.example .env      # then set DATABASE_URL(_UNPOOLED), AUTH_SECRET and ADMIN_PASSWORD
+npm run setup             # creates the tables and loads sample data
 npm run dev               # http://localhost:3000
 ```
 
@@ -19,6 +19,14 @@ npm run dev               # http://localhost:3000
 - With no email provider configured, emails (sign-up codes, reset links, order updates) are printed in the dev server console.
 
 Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (**wipes** products, orders, coupons and ledger, then reloads samples — never run on live data).
+
+## Deploying to Vercel
+
+1. Import the GitHub repo in Vercel (framework: Next.js, defaults are fine).
+2. In the project's **Storage** tab, add **Neon** (Postgres) and **Blob**. They fill in `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `BLOB_READ_WRITE_TOKEN`.
+3. Under **Settings → Environment Variables**, add `AUTH_SECRET`, `SITE_URL` (your live address), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and any email provider keys.
+4. Create the tables once, from your machine with the Neon URLs in `.env`: `npx prisma db push`, then `npm run db:seed` for the sample catalogue and first admin (only on an empty database).
+5. Redeploy. Uploaded product photos go to Blob; locally, without a Blob token, they're saved to `./storage/uploads`.
 
 ## Storefront
 

@@ -2,9 +2,12 @@ generator client {
   provider = "prisma-client-js"
 }
 
+/// Neon Postgres. DATABASE_URL is the pooled connection the app uses;
+/// DATABASE_URL_UNPOOLED is the direct one Prisma needs for schema changes.
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 /// Customers and staff share one table. role: SUPERADMIN | ADMIN | EMPLOYEE | CUSTOMER

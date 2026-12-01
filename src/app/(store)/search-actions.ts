@@ -12,7 +12,7 @@ export async function searchProducts(q: string): Promise<SearchHit[]> {
   if (term.length < 2) return [];
   const [rows, sf] = await Promise.all([
     db.product.findMany({
-      where: { active: true, OR: [{ name: { contains: term } }, { description: { contains: term } }, { category: { name: { contains: term } } }] },
+      where: { active: true, OR: [{ name: { contains: term, mode: "insensitive" } }, { description: { contains: term, mode: "insensitive" } }, { category: { name: { contains: term, mode: "insensitive" } } }] },
       include: { category: { select: { name: true } } },
       take: 6,
       orderBy: [{ featured: "desc" }, { numReviews: "desc" }],

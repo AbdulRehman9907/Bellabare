@@ -19,7 +19,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const [customers, accounts, subscribers, subCount, custCount] = await Promise.all([
     tab === "customers"
       ? db.customer.findMany({
-          where: q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }] } : {},
+          where: q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { phone: { contains: q, mode: "insensitive" as const } }] } : {},
           include: { orders: { select: { total: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
           take: 300,
         })

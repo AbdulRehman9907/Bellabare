@@ -17,7 +17,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   if (sp.status) where.status = sp.status;
   if (sp.q) {
     const n = Number(sp.q.trim().replace(/^#|^BB-?/i, ""));
-    where.OR = [{ name: { contains: sp.q } }, { email: { contains: sp.q } }, { phone: { contains: sp.q } }, ...(n ? [{ number: n }] : [])];
+    where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { email: { contains: sp.q, mode: "insensitive" } }, { phone: { contains: sp.q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])];
   }
 
   const [orders, counts] = await Promise.all([
