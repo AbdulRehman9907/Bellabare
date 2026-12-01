@@ -25,8 +25,8 @@ Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (**w
 1. Import the GitHub repo in Vercel (framework: Next.js, defaults are fine).
 2. In the project's **Storage** tab, add **Neon** (Postgres) and **Blob**. They fill in `DATABASE_URL`, `DATABASE_URL_UNPOOLED` and `BLOB_READ_WRITE_TOKEN`.
 3. Under **Settings → Environment Variables**, add `AUTH_SECRET`, `SITE_URL` (your live address), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and any email provider keys.
-4. Create the tables once, from your machine with the Neon URLs in `.env`: `npx prisma db push`, then `npm run db:seed` for the sample catalogue and first admin (only on an empty database).
-5. Redeploy. Uploaded product photos go to Blob; locally, without a Blob token, they're saved to `./storage/uploads`.
+4. Redeploy. Vercel runs `npm run vercel-build`, which creates or updates the tables (`prisma db push`, which refuses changes that would lose data) and, only on an empty database, loads the sample catalogue and the first super admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+5. Uploaded product photos go to Blob; locally, without a Blob token, they're saved to `./storage/uploads`.
 
 ## Storefront
 
