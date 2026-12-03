@@ -70,7 +70,7 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
     <form action={action} className="space-y-4 pb-24">
       <Section title="Promo bar" desc="The thin strip at the very top of every page."
         aside={<label className="flex items-center gap-2 text-xs">Show<input type="checkbox" name="promo_show" defaultChecked={sf.promoBar.show} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
-        <Field label="Message" className="sm:col-span-2"><input name="promo_text" maxLength={140} defaultValue={sf.promoBar.text} className="field" /></Field>
+        <Field label="Message" hint="A free delivery amount here always follows “Free delivery over” in Settings." className="sm:col-span-2"><input name="promo_text" maxLength={140} defaultValue={sf.promoBar.text} className="field" /></Field>
         <Field label="Copyable code (optional)" hint="Shown as a button visitors can tap to copy."><input name="promo_code" maxLength={40} defaultValue={sf.promoBar.code} className="field font-mono uppercase" /></Field>
       </Section>
 

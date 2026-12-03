@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { getCustomer } from "@/lib/auth";
 import { cachedCategories, cachedSettings, cachedStorefront } from "@/lib/store-data";
+import { linkFreeDelivery } from "@/lib/pricing";
+import { formatPrice } from "@/lib/utils";
 import { NavProgress } from "@/components/store/nav-progress";
 import { CartProvider } from "@/components/store/cart";
 import { CartDrawer } from "@/components/store/cart-drawer";
@@ -21,6 +23,10 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   ]);
   const categories = allCategories.map(({ name, slug, showInMenu }) => ({ name, slug, showInMenu }));
 
+  const promo = settings.freeShippingOver > 0
+    ? { ...storefront.promoBar, text: linkFreeDelivery(storefront.promoBar.text, formatPrice(settings.freeShippingOver, settings.currency)) }
+    : storefront.promoBar;
+
   return (
     <StoreInfoProvider value={{ currency: settings.currency, shippingFee: settings.shippingFee, freeShippingOver: settings.freeShippingOver }}>
       <ToastProvider>
@@ -30,7 +36,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               Skip to content
             </a>
             <Suspense><NavProgress /></Suspense>
-            <Header categories={categories} promo={storefront.promoBar} userName={user?.name ?? null} />
+            <Header categories={categories} promo={promo} userName={user?.name ?? null} />
             <main id="main">{children}</main>
             <Footer categories={categories} settings={settings} />
             <CartDrawer />

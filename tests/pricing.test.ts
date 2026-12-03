@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { couponDiscount, couponProblem, isDealLive, shippingFee, unitPrice, type CouponLike } from "@/lib/pricing";
+import { couponDiscount, couponProblem, isDealLive, linkFreeDelivery, shippingFee, unitPrice, type CouponLike } from "@/lib/pricing";
 
 const base: CouponLike = { code: "X", type: "PERCENTAGE", value: 10, minOrder: 0, maxDiscount: 0, startsAt: null, endsAt: null, isActive: true, usageLimit: 0, usedCount: 0 };
 
@@ -41,5 +41,15 @@ describe("deals", () => {
     expect(unitPrice(p, { ...deal, active: false }, now)).toBe(4290);
     expect(unitPrice(p, { ...deal, price: 9999 }, now)).toBe(4290);
     expect(isDealLive({ ...deal, endsAt: "" }, now)).toBe(true);
+  });
+});
+
+describe("top bar", () => {
+  it("shows the free delivery amount from settings", () => {
+    const out = "Free delivery on orders over Rs. 5,000, always in plain packaging";
+    expect(linkFreeDelivery("Free delivery on orders over Rs. 6,000, always in plain packaging", "Rs. 5,000")).toBe(out);
+    expect(linkFreeDelivery("FREE SHIPPING above 6000!", "Rs. 5,000")).toBe("FREE SHIPPING above Rs. 5,000!");
+    expect(linkFreeDelivery("Free delivery over PKR 6,000", "$ 50")).toBe("Free delivery over $ 50");
+    for (const same of ["Save Rs. 500 on orders over Rs. 6,000", "Free delivery this week", "Free delivery in 3 days"]) expect(linkFreeDelivery(same, "Rs. 5,000")).toBe(same);
   });
 });

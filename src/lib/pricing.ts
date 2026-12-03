@@ -42,6 +42,11 @@ export function shippingFee(subtotalAfterDiscount: number, fee: number, freeOver
   return fee;
 }
 
+/** Puts the real free delivery amount into a message like "Free delivery on orders over Rs. 5,000". */
+export function linkFreeDelivery(text: string, amount: string) {
+  return text.replace(/(free (?:delivery|shipping)[^.!?\d]*?\b(?:over|above|from)\s+)(?:[^\s\d]{1,4}\s*)?\d(?:[\d,]*\d)?/i, (_m, before: string) => before + amount);
+}
+
 export function isDealLive(deal: Deal | null | undefined, now = Date.now()) {
   if (!deal?.active || !deal.productId || !(deal.price > 0)) return false;
   if (!deal.endsAt) return true;

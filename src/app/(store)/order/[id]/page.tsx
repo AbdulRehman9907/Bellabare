@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
+import { validTrackToken } from "@/lib/order-access";
 import { getSettings } from "@/lib/settings";
 import { formatPrice } from "@/lib/utils";
 import { orderLabel } from "@/lib/pricing";
@@ -20,7 +21,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   ]);
   if (!order) notFound();
   // Only the browser that placed the order, or the signed-in owner, sees full details
-  const allowed = jar.get("bb_last_order")?.value === order.id || (user && (order.userId === user.id || order.email === user.email));
+  const [placedId, proof = ""] = (jar.get("bb_last_order")?.value ?? "").split(".");
+  const allowed = (placedId === order.id && validTrackToken(order.id, proof)) || (user && (order.userId === user.id || order.email === user.email));
   if (!allowed) redirect("/track");
   const p = (n: number) => formatPrice(n, settings.currency);
 

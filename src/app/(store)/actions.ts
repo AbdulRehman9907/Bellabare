@@ -174,7 +174,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     }, ORDER_TX);
 
     // Remember this order in the browser that placed it, so its confirmation page can show full details
-    (await cookies()).set("bb_last_order", order.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24, path: "/" });
+    (await cookies()).set("bb_last_order", `${order.id}.${trackToken(order.id)}`, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24, path: "/" });
 
     const mail = templates.orderPlaced({
       name: data.name.split(" ")[0],
