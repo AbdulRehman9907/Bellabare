@@ -20,6 +20,8 @@ export const LIMITS = {
   track: { max: 15, windowMs: 15 * 60_000, message: "Too many tracking attempts. Please wait 15 minutes." },
   checkout: { max: 10, windowMs: 15 * 60_000, message: "Too many orders from your connection. Please wait a few minutes." },
   upload: { max: 40, windowMs: 15 * 60_000, message: "Upload limit reached. Please wait a few minutes." },
+  bag: { max: 60, windowMs: 15 * 60_000, message: "Please wait a few minutes." },
+  supportAlerts: { max: 15, windowMs: 60 * 60_000, message: "Too many alerts." },
   newsletter: { max: 5, windowMs: 15 * 60_000, message: "Please wait a few minutes before trying again." },
 } as const;
 
@@ -70,6 +72,11 @@ async function check(name: LimitName, key: string): Promise<string | null> {
 /** Returns an error message when limited, otherwise null. */
 export async function limit(name: LimitName, extraKey = ""): Promise<string | null> {
   return check(name, `${name}:${await clientIp()}:${extraKey}`);
+}
+
+/** Counted for everyone together, whatever the IP address. */
+export async function limitShared(name: LimitName, key: string): Promise<string | null> {
+  return check(name, `${name}:shared:${key}`);
 }
 
 /** Same, but counted per account whatever the IP address, so guesses spread over many machines still add up. */

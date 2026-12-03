@@ -92,6 +92,7 @@ export async function verifyOtp(_: AuthState, f: FormData): Promise<AuthState> {
     data: { isVerified: true, otpHash: null, otpExpiresAt: null, otpAttempts: 0, lastLoginAt: new Date() },
   });
   await createSession("customer", verified);
+  sendEmailLater({ to: verified.email, ...templates.welcome(verified.name.split(" ")[0], `${siteUrl()}/shop`) });
   redirect(safeNext(f.get("next")) === "/account" ? "/account?welcome=1" : safeNext(f.get("next")));
 }
 
@@ -157,7 +158,7 @@ export async function resetPassword(_: AuthState, f: FormData): Promise<AuthStat
   const parsed = resetSchema.safeParse(fd(f));
   if (!parsed.success) return { error: firstError(parsed.error) };
   const user = await db.user.findFirst({ where: { resetHash: sha256(parsed.data.token), resetExpiresAt: { gt: new Date() } } });
-  if (!user || !user.isActive) return { error: "This reset link is invalid or has expired. Request a new one." };
+  if (!user || !user.isActive || user.role !== "CUSTOMER") return { error: "This reset link is invalid or has expired. Request a new one." };
   const updated = await db.user.update({
     where: { id: user.id },
     data: { password: await bcrypt.hash(parsed.data.password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
@@ -188,7 +189,7 @@ export async function changeCustomerPassword(_: AuthState, f: FormData): Promise
   const full = await db.user.findUniqueOrThrow({ where: { id: user.id } });
   if (!(await bcrypt.compare(current, full.password))) return { error: "Your current password is incorrect." };
   // Bumping tokenVersion signs out every other device
-  const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), tokenVersion: { increment: 1 } } });
+  const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } } });
   await createSession("customer", updated);
   return { message: "Password updated. Other devices have been signed out." };
 }

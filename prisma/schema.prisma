@@ -35,6 +35,7 @@ model User {
   createdById    String?
   orders         Order[]
   reviews        Review[]
+  savedBag       SavedBag?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -143,6 +144,11 @@ model Order {
   payment       String      @default("COD")
   isPaid        Boolean     @default(false)
   paidAt        DateTime?
+  receiptSentAt DateTime?
+  refundAmount  Int         @default(0)
+  refundedAt    DateTime?
+  deliveredAt   DateTime?
+  reviewAskedAt DateTime?
   courierName   String      @default("")
   trackingNumber String     @default("")
   courierUrl    String      @default("")
@@ -202,12 +208,29 @@ model SupportMessage {
   updatedAt DateTime      @updatedAt
 }
 
+/// Only whether a signed-in customer left something in their bag, not what
+model SavedBag {
+  userId     String    @id
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hash       String
+  count      Int
+  changedAt  DateTime
+  remindedAt DateTime?
+}
+
+/// Addresses that asked for no review requests or bag reminders
+model EmailOptOut {
+  email     String   @id
+  createdAt DateTime @default(now())
+}
+
 model SupportNote {
   id        String         @id @default(cuid())
   messageId String
   message   SupportMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
   author    String
   note      String
+  isReply   Boolean        @default(false) // emailed to the customer
   createdAt DateTime       @default(now())
 }
 

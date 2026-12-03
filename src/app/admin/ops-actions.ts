@@ -12,11 +12,12 @@ import { passwordError, PK_PHONE_RE, normalizePhone } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, type Storefront } from "@/lib/settings";
 import { homeText, TEXT_LINES } from "@/lib/home-text";
 import { shippingFee } from "@/lib/pricing";
-import { sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { alertLowStock } from "@/lib/notify";
 import { trackToken } from "@/lib/order-access";
 import { recomputeRating } from "@/lib/ratings";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
-import { isLocalPath, productImages } from "@/lib/utils";
+import { formatPrice, isLocalPath, productImages } from "@/lib/utils";
 
 export type OpState = { ok?: boolean; error?: string; message?: string } | null;
 const s = (f: FormData, k: string, max = 300) => String(f.get(k) ?? "").trim().slice(0, max);
@@ -172,6 +173,24 @@ export async function addSupportNote(_: OpState, f: FormData): Promise<OpState> 
   return { ok: true, message: "Note added." };
 }
 
+/** Emails the customer. Saved in the thread only once the email has gone out. */
+export async function replySupport(_: OpState, f: FormData): Promise<OpState> {
+  const actor = await requireStaff("support");
+  const id = s(f, "id", 40);
+  const reply = s(f, "note", 4000);
+  if (!reply) return { error: "Write a reply first." };
+  const m = await db.supportMessage.findUnique({ where: { id } });
+  if (!m) return { error: "That message no longer exists." };
+  if (!(await sendEmail({ to: m.email, ...templates.supportReply({ name: m.name.split(" ")[0], subject: m.subject, reply, original: m.message }) }))) {
+    return { error: "The email couldn't be sent. Nothing was saved, so please try again." };
+  }
+  await db.supportNote.create({ data: { messageId: id, author: `${actor.name} (${actor.role.toLowerCase()})`, note: reply, isReply: true } });
+  if (m.status === "OPEN") await db.supportMessage.update({ where: { id }, data: { status: "IN_PROGRESS" } });
+  await audit(actor, "support.reply", m.subject);
+  revalidatePath("/admin/support");
+  return { ok: true, message: "Reply sent." };
+}
+
 export async function deleteSupport(id: string) {
   const actor = await requireStaff("support");
   const m = await db.supportMessage.delete({ where: { id } });
@@ -219,7 +238,7 @@ export async function updateStaff(_: OpState, f: FormData): Promise<OpState> {
       ...(role ? { role } : {}),
       ...(password ? { password: await bcrypt.hash(password, 12) } : {}),
       // Role or password change revokes existing sessions
-      ...(roleChanged || password ? { tokenVersion: { increment: 1 } } : {}),
+      ...(roleChanged || password ? { tokenVersion: { increment: 1 }, resetHash: null, resetExpiresAt: null } : {}),
     },
   });
   await audit(actor, "team.update", target.email, [roleChanged && `role ${target.role}→${role}`, password && "password reset"].filter(Boolean).join(", "));
@@ -234,7 +253,7 @@ export async function setUserActive(id: string, active: boolean): Promise<OpStat
   const isCustomer = target.role === "CUSTOMER";
   // Customers: admins and up. Staff: Aura's canManage rules.
   if (isCustomer ? !["SUPERADMIN", "ADMIN"].includes(actor.role) : !canManage(actor, target)) return { error: "You don't have permission to do that." };
-  await db.user.update({ where: { id }, data: { isActive: active, ...(active ? {} : { tokenVersion: { increment: 1 } }) } });
+  await db.user.update({ where: { id }, data: { isActive: active, ...(active ? {} : { tokenVersion: { increment: 1 }, resetHash: null, resetExpiresAt: null }) } });
   await audit(actor, active ? "user.activate" : "user.deactivate", target.email);
   revalidatePath("/admin/team");
   revalidatePath("/admin/customers");
@@ -269,12 +288,53 @@ export async function updateShipment(_: OpState, f: FormData): Promise<OpState> 
   return { ok: true, message: "Shipping details saved." };
 }
 
-export async function togglePaid(id: string) {
+const trackUrl = (o: { id: string; number: number }) => `${siteUrl()}/track?o=${o.number}&k=${trackToken(o.id)}`;
+
+export async function togglePaid(id: string): Promise<OpState> {
   const actor = await requireStaff("orders");
-  const o = await db.order.findUniqueOrThrow({ where: { id } });
-  await db.order.update({ where: { id }, data: { isPaid: !o.isPaid, paidAt: o.isPaid ? null : new Date() } });
+  const o = await db.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
+  if (o.isPaid && o.refundAmount > 0) return { error: "This order has a refund, so it stays marked as paid." };
+  const { count } = await db.order.updateMany({ where: { id, isPaid: o.isPaid, refundAmount: 0 }, data: { isPaid: !o.isPaid, paidAt: o.isPaid ? null : new Date() } });
+  if (!count) return { error: "This order just changed. Reload the page." };
   await audit(actor, o.isPaid ? "order.unpaid" : "order.paid", `BB-${o.number}`);
   revalidatePath("/admin", "layout");
+  if (o.isPaid) return { ok: true, message: "Marked unpaid" };
+  // One receipt per order, even if it is switched off and on again
+  const first = await db.order.updateMany({ where: { id, receiptSentAt: null }, data: { receiptSentAt: new Date() } });
+  if (!first.count) return { ok: true, message: "Marked as paid" };
+  const { currency } = await getSettings();
+  sendEmailLater({
+    to: o.email,
+    ...templates.receipt({
+      name: o.name.split(" ")[0], number: o.number, total: formatPrice(o.total, currency), trackUrl: trackUrl(o),
+      lines: [
+        ...o.items.map((i) => `${i.quantity} x ${i.name}: ${formatPrice(i.price * i.quantity, currency)}`),
+        ...(o.discount ? [`Discount: -${formatPrice(o.discount, currency)}`] : []),
+        `Delivery: ${o.shipping ? formatPrice(o.shipping, currency) : "Free"}`,
+      ],
+    }),
+  });
+  return { ok: true, message: "Marked as paid. The customer is being emailed a receipt." };
+}
+
+/** Records money the store has already returned, and emails the customer. It doesn't move any money. */
+export async function recordRefund(_: OpState, f: FormData): Promise<OpState> {
+  const actor = await requireStaff("orders.refund");
+  const o = await db.order.findUnique({ where: { id: s(f, "id", 40) } });
+  if (!o) return { error: "Order not found." };
+  if (!o.isPaid) return { error: "Mark the order as paid first." };
+  const amount = Number(s(f, "amount", 12));
+  const left = o.total - o.refundAmount;
+  if (!Number.isInteger(amount) || amount < 1) return { error: "Enter a whole amount." };
+  if (amount > left) return { error: `You can refund up to ${left}.` };
+  // Only if nobody else recorded a refund in the meantime
+  const { count } = await db.order.updateMany({ where: { id: o.id, isPaid: true, refundAmount: o.refundAmount }, data: { refundAmount: { increment: amount }, refundedAt: new Date() } });
+  if (!count) return { error: "This order just changed. Reload the page." };
+  await audit(actor, "order.refund", `BB-${o.number}`, String(amount));
+  const { currency } = await getSettings();
+  sendEmailLater({ to: o.email, ...templates.refund({ name: o.name.split(" ")[0], number: o.number, amount: formatPrice(amount, currency), trackUrl: trackUrl(o) }) });
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: "Refund recorded. The customer is being emailed." };
 }
 
 const manualSchema = z.object({
@@ -323,6 +383,8 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
       });
     }, ORDER_TX);
     await audit(actor, "order.manual_create", `BB-${order.number}`, `${items.length} items`);
+    sendEmailLater({ to: d.email, ...templates.orderPlaced({ name: d.name.split(" ")[0], number: order.number, total: formatPrice(order.total, settings.currency), trackUrl: trackUrl(order), confirmed: true }) });
+    alertLowStock(items);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };
   } catch (e) {

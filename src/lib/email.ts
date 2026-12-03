@@ -85,7 +85,87 @@ function layout(title: string, body: string) {
   </div></body></html>`;
 }
 
+const button = (url: string, label: string) =>
+  `<p><a href="${esc(url)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">${esc(label)}</a></p>`;
+const block = (text: string) => `<p style="white-space:pre-wrap;background:#fff;border:1px solid #e0dcdb;padding:16px">${esc(text)}</p>`;
+const stopLink = (url: string) => `<p style="font-size:12px;color:#71656b"><a href="${esc(url)}" style="color:#71656b">Stop emails like this</a></p>`;
+
 export const templates = {
+  welcome(name: string, url: string) {
+    return {
+      subject: "Welcome to Bellabare",
+      text: `Hi ${name}, your account is ready. You can follow your orders and check out faster from now on. Start here: ${url}`,
+      html: layout(`Welcome, ${name}`, `<p>Your account is ready. You can follow your orders and check out faster from now on.</p>${button(url, "Visit the shop")}`),
+    };
+  },
+  newSupport(m: { name: string; subject: string; message: string; url: string }) {
+    return {
+      subject: `New support message from ${m.name}`,
+      text: `${m.name} wrote: ${m.subject}\n\n${m.message}\n\nReply here: ${m.url}`,
+      html: layout("New support message", `<p>From <strong>${esc(m.name)}</strong>: ${esc(m.subject)}</p>${block(m.message)}${button(m.url, "Open support inbox")}`),
+    };
+  },
+  supportReply(m: { name: string; subject: string; reply: string; original: string }) {
+    return {
+      subject: `Re: ${m.subject}`,
+      text: `Hi ${m.name},\n\n${m.reply}\n\nYour message:\n${m.original}`,
+      html: layout("A reply from our team", `<p>Hi ${esc(m.name)},</p><p style="white-space:pre-wrap">${esc(m.reply)}</p><p style="margin-top:32px;font-size:13px;color:#71656b">Your message:</p>${block(m.original)}`),
+    };
+  },
+  lowStock(m: { items: { name: string; stock: number }[]; url: string }) {
+    const lines = m.items.map((i) => (i.stock > 0 ? `${i.name}: ${i.stock} left` : `${i.name}: sold out`));
+    return {
+      subject: m.items.length === 1 ? `Low stock: ${m.items[0].name}` : `Low stock on ${m.items.length} products`,
+      text: `These products are running low:\n\n${lines.join("\n")}\n\nUpdate stock: ${m.url}`,
+      html: layout("Running low", `<ul style="padding-left:18px">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>${button(m.url, "Update stock")}`),
+    };
+  },
+  // Subjects below never name a product: they can show on a locked phone
+  reviewRequest(m: { name: string; products: { name: string; url: string }[]; unsubscribe: string }) {
+    return {
+      subject: "How was your Bellabare order?",
+      text: `Hi ${m.name}, we hope you like your order. A short review helps other customers:\n\n${m.products.map((p) => `${p.name}: ${p.url}`).join("\n")}\n\nStop emails like this: ${m.unsubscribe}`,
+      html: layout("How was your order?", `<p>Hi ${esc(m.name)}, we hope you like your order. A short review helps other customers.</p>
+        <ul style="padding-left:18px">${m.products.map((p) => `<li style="margin-bottom:8px"><a href="${esc(p.url)}" style="color:#2b1a25">Review ${esc(p.name)}</a></li>`).join("")}</ul>${stopLink(m.unsubscribe)}`),
+    };
+  },
+  bagReminder(m: { name: string; url: string; unsubscribe: string }) {
+    return {
+      subject: "You left something in your bag",
+      text: `Hi ${m.name}, your Bellabare bag is still waiting on the device you used. Open it: ${m.url}\n\nStop emails like this: ${m.unsubscribe}`,
+      html: layout("Your bag is still here", `<p>Hi ${esc(m.name)}, your bag is still waiting on the device you used.</p>${button(m.url, "Open your bag")}${stopLink(m.unsubscribe)}`),
+    };
+  },
+  receipt(m: { name: string; number: number; lines: string[]; total: string; trackUrl: string }) {
+    return {
+      subject: `Payment receipt for order BB-${m.number}`,
+      text: `Hi ${m.name}, we've received your payment for order BB-${m.number}.\n\n${m.lines.join("\n")}\n\nPaid: ${m.total}\n\nYour order: ${m.trackUrl}`,
+      html: layout("Payment received", `<p>Hi ${esc(m.name)}, we've received your payment for order <strong>BB-${m.number}</strong>.</p>
+        <ul style="padding-left:18px">${m.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul><p>Paid: <strong>${esc(m.total)}</strong></p>${button(m.trackUrl, "View order")}`),
+    };
+  },
+  refund(m: { name: string; number: number; amount: string; trackUrl: string }) {
+    return {
+      subject: `Refund for order BB-${m.number}`,
+      text: `Hi ${m.name}, we've refunded ${m.amount} for order BB-${m.number}. If it hasn't reached you, reply to this email. Your order: ${m.trackUrl}`,
+      html: layout("Your refund", `<p>Hi ${esc(m.name)}, we've refunded <strong>${esc(m.amount)}</strong> for order <strong>BB-${m.number}</strong>.</p><p>If it hasn't reached you, reply to this email.</p>${button(m.trackUrl, "View order")}`),
+    };
+  },
+  staffReset(url: string) {
+    return {
+      subject: "Reset your Bellabare admin password",
+      text: `Choose a new admin password here (valid for 30 minutes): ${url}\n\nIf you didn't ask for this, ignore this email and don't share the link.`,
+      html: layout("Reset your admin password", `<p>Click below to choose a new admin password. The link is valid for 30 minutes.</p>${button(url, "Choose a new password")}
+        <p style="font-size:13px;color:#71656b">If you didn't ask for this, ignore this email and don't share the link.</p>`),
+    };
+  },
+  staffPasswordChanged() {
+    return {
+      subject: "Your Bellabare admin password was changed",
+      text: "Your admin password was just changed with a reset link. If this wasn't you, contact the store owner straight away.",
+      html: layout("Your admin password was changed", "<p>It was just changed with a reset link. If this wasn't you, contact the store owner straight away.</p>"),
+    };
+  },
   otp(name: string, code: string) {
     return {
       subject: `${code} is your Bellabare verification code`,
@@ -120,12 +200,12 @@ export const templates = {
         <p style="font-size:13px;color:#71656b">If you didn't ask for this, no action is needed.</p>`),
     };
   },
-  orderPlaced(o: { name: string; number: number; total: string; trackUrl: string }) {
+  orderPlaced(o: { name: string; number: number; total: string; trackUrl: string; confirmed?: boolean }) {
     return {
       subject: `Order BB-${o.number} received`,
       text: `Thanks ${o.name}! We've received order BB-${o.number} (${o.total}, cash on delivery). Track it: ${o.trackUrl}`,
       html: layout(`Thank you, ${o.name}`, `<p>We've received your order <strong>BB-${o.number}</strong>. Total due on delivery: <strong>${esc(o.total)}</strong>.</p>
-        <p>We'll call to confirm before dispatch.</p>
+        <p>${o.confirmed ? "It's confirmed, and we'll email you when it's on its way." : "We'll call to confirm before dispatch."}</p>
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Track your order</a></p>`),
     };
   },
@@ -151,14 +231,14 @@ export const templates = {
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
     };
   },
-  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string; courierUrl?: string }) {
+  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string; courierUrl?: string; paid?: string }) {
     const extra = o.tracking && o.status !== "CANCELLED"
       ? `<p>${o.courier ? `Courier: ${esc(o.courier)}<br>` : ""}Tracking number: <strong>${esc(o.tracking)}</strong></p>${o.courierUrl ? `<p><a href="${esc(o.courierUrl)}" style="color:#2b1a25">See it on the courier's website</a></p>` : ""}`
       : "";
     return {
       subject: `Order BB-${o.number} is ${o.status.toLowerCase()}`,
-      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking && o.status !== "CANCELLED" ? `Tracking: ${o.tracking}. ` : ""}Track: ${o.trackUrl}`,
-      html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}
+      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking && o.status !== "CANCELLED" ? `Tracking: ${o.tracking}. ` : ""}${o.paid ? `Payment received: ${o.paid}. ` : ""}Track: ${o.trackUrl}`,
+      html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}${o.paid ? `<p>Payment received: <strong>${esc(o.paid)}</strong></p>` : ""}
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
     };
   },

@@ -22,11 +22,11 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
   const [accounts, expenses, sales, byCategory] = await Promise.all([
     db.account.findMany({ orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] }),
     db.expense.findMany({ where: { date: { gte: since }, ...(sp.category ? { category: sp.category } : {}) }, orderBy: { date: "desc" }, include: { account: { select: { name: true } } }, take: 300 }),
-    db.order.aggregate({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" } }, _sum: { total: true, costTotal: true, shipping: true }, _count: true }),
+    db.order.aggregate({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" } }, _sum: { total: true, refundAmount: true, costTotal: true, shipping: true }, _count: true }),
     db.expense.groupBy({ by: ["category"], where: { date: { gte: since } }, _sum: { amount: true }, orderBy: { _sum: { amount: "desc" } } }),
   ]);
 
-  const revenue = sales._sum.total ?? 0;
+  const revenue = (sales._sum.total ?? 0) - (sales._sum.refundAmount ?? 0);
   const cogs = sales._sum.costTotal ?? 0;
   const spent = byCategory.reduce((a, c) => a + (c._sum.amount ?? 0), 0);
   const profit = netProfit({ revenue, cogs, expenses: spent });

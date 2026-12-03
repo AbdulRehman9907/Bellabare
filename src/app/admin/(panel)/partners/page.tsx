@@ -14,11 +14,11 @@ export default async function PartnersPage() {
     getSettings(),
     getSplitModel(),
     db.partner.findMany({ orderBy: { createdAt: "asc" }, include: { investments: { orderBy: { date: "desc" } } } }),
-    db.order.aggregate({ where: { status: { not: "CANCELLED" } }, _sum: { total: true, costTotal: true } }),
+    db.order.aggregate({ where: { status: { not: "CANCELLED" } }, _sum: { total: true, refundAmount: true, costTotal: true } }),
     db.expense.aggregate({ _sum: { amount: true } }),
   ]);
   const p = (n: number) => formatPrice(n, settings.currency);
-  const revenue = sales._sum.total ?? 0;
+  const revenue = (sales._sum.total ?? 0) - (sales._sum.refundAmount ?? 0);
   const cogs = sales._sum.costTotal ?? 0;
   const spent = expenses._sum.amount ?? 0;
   const profit = netProfit({ revenue, cogs, expenses: spent });

@@ -2,24 +2,28 @@
 
 import { askConfirm } from "@/components/admin/confirm";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { Mail, Phone, Trash2 } from "lucide-react";
-import { addSupportNote, deleteSupport, setSupportStatus } from "@/app/admin/ops-actions";
+import { addSupportNote, deleteSupport, replySupport, setSupportStatus } from "@/app/admin/ops-actions";
+import type { OpState } from "@/app/admin/ops-actions";
 import { useToast } from "../toast";
 
 type Msg = {
   id: string; name: string; email: string; phone: string; subject: string; message: string; orderRef: string; status: string; createdAt: string;
-  notes: { id: string; author: string; note: string; createdAt: string }[];
+  notes: { id: string; author: string; note: string; isReply: boolean; createdAt: string }[];
 };
 
 export function SupportThread({ msg }: { msg: Msg }) {
-  const [state, action, pending] = useActionState(addSupportNote, null);
+  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [text, setText] = useState("");
+  const [state, action, pending] = useActionState(async (prev: OpState, f: FormData) => (f.get("mode") === "reply" ? replySupport(prev, f) : addSupportNote(prev, f)), null);
   const [busy, start] = useTransition();
   const { toast } = useToast();
-  const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (state?.ok) formRef.current?.reset();
-  }, [state]);
+    if (!state?.ok) return;
+    setText("");
+    toast(state.message ?? "Saved");
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   const when = (d: string) => new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   const orderNum = msg.orderRef.toUpperCase().replace(/^BB-?/, "");
 
@@ -51,18 +55,23 @@ export function SupportThread({ msg }: { msg: Msg }) {
           <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.message}</p>
         </div>
         {msg.notes.map((n) => (
-          <div key={n.id} className="ml-6 border-l-2 border-wine/40 pl-4">
-            <p className="text-[11px] text-muted">{n.author}, {when(n.createdAt)}, internal</p>
+          <div key={n.id} className={`ml-6 border-l-2 pl-4 ${n.isReply ? "border-ink" : "border-wine/40"}`}>
+            <p className="text-[11px] text-muted">{n.author}, {when(n.createdAt)}, {n.isReply ? "emailed to the customer" : "internal note"}</p>
             <p className="mt-1 whitespace-pre-wrap text-sm">{n.note}</p>
           </div>
         ))}
-        <form ref={formRef} action={action} className="space-y-2 border-t border-line pt-4">
+        <form action={action} className="space-y-3 border-t border-line pt-4">
+          <div className="flex gap-1" role="group" aria-label="Type of message">
+            {([["reply", "Reply to customer"], ["note", "Internal note"]] as const).map(([m, label]) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`rounded-full px-3 py-1.5 text-[13px] ${mode === m ? "bg-ink text-paper" : "border border-line text-muted hover:text-ink"}`}>{label}</button>
+            ))}
+          </div>
+          <input type="hidden" name="mode" value={mode} />
           <input type="hidden" name="id" value={msg.id} />
-          <textarea name="note" rows={3} maxLength={2000} placeholder="Add an internal note (not sent to the customer)…" className="field" />
+          <textarea name="note" aria-label={mode === "reply" ? "Reply to customer" : "Internal note"} rows={4} maxLength={mode === "reply" ? 4000 : 2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={mode === "reply" ? `Write to ${msg.name}…` : "Only your team sees this…"} className="field" />
           {state?.error && <p className="text-sm text-wine">{state.error}</p>}
-          <div className="flex justify-between gap-2">
-            <a href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject}`)}`} className="btn-light h-9 px-4">Reply by email</a>
-            <button disabled={pending} className="btn-dark h-9 px-4">{pending ? "Saving…" : "Add note"}</button>
+          <div className="flex justify-end">
+            <button disabled={pending} className="btn-dark h-9 px-4">{mode === "reply" ? (pending ? "Sending…" : "Send reply") : pending ? "Saving…" : "Add note"}</button>
           </div>
         </form>
       </div>

@@ -38,7 +38,7 @@ async function main() {
   if (problem) throw new Error(`${problem} Nothing was changed.`);
   if ((await ask("Type it again: ", true)) !== password) throw new Error("The two passwords don't match. Nothing was changed.");
 
-  await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(password, 12), tokenVersion: { increment: 1 } } });
+  await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } } });
   console.log(`\nDone. Sign in with ${user.email} and your new password.`);
 }
 

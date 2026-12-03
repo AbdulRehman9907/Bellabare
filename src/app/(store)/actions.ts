@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { STORE_TAG } from "@/lib/store-tag";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
 import { getSettings, getStorefront } from "@/lib/settings";
@@ -13,7 +14,9 @@ import { checkoutSchema, emailSchema, fd, firstError, reviewSchema, supportSchem
 import { sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { formatPrice, productImages } from "@/lib/utils";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
-import { alertNewOrder } from "@/lib/order-alert";
+import { alertLowStock, alertNewOrder, alertSupport } from "@/lib/notify";
+import { sha256 } from "@/lib/security";
+import { unsubscribeEmail } from "@/lib/unsubscribe";
 import { trackToken } from "@/lib/order-access";
 
 type Result = { ok: boolean; message: string } | null;
@@ -185,6 +188,9 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     });
     sendEmailLater({ to: data.email, ...mail });
     alertNewOrder({ id: order.id, number: order.number, name: data.name, city: data.city, total: formatPrice(total, settings.currency), items });
+    alertLowStock(items);
+    // Ordering as a guest counts too: no reminder about a bag that was just bought
+    await db.savedBag.updateMany({ where: { OR: [{ userId: customerUser?.id ?? "" }, { user: { email: data.email } }] }, data: { count: 0, hash: "" } }).catch(() => {});
     revalidateTag(STORE_TAG);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };
@@ -237,6 +243,37 @@ export async function sendSupport(_: Result, formData: FormData): Promise<Result
   const parsed = supportSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
   await db.supportMessage.create({ data: parsed.data });
+  alertSupport(parsed.data);
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Message received. We usually reply within one working day." };
+}
+
+/* ---------- Bag reminder ---------- */
+
+/** Notes that a signed-in customer has something in their bag. Which products stays in their browser. */
+export async function noteBag(input: unknown): Promise<void> {
+  const user = await getCustomer();
+  if (!user || (await limit("bag", user.id))) return;
+  const bag = z.array(z.object({ key: z.string().max(200), quantity: z.number().int().min(1).max(10) })).max(50).safeParse(input);
+  if (!bag.success) return;
+  const count = bag.data.reduce((n, i) => n + i.quantity, 0);
+  if (!count) {
+    // Kept (not deleted) so refilling the bag can't reset the 14-day gap between reminders
+    await db.savedBag.updateMany({ where: { userId: user.id }, data: { count: 0, hash: "" } });
+    return;
+  }
+  const hash = sha256(JSON.stringify(bag.data));
+  const saved = await db.savedBag.findUnique({ where: { userId: user.id } });
+  if (saved?.hash === hash) return; // just opening the site again isn't a change
+  const data = { hash, count, changedAt: new Date() };
+  await db.savedBag.upsert({ where: { userId: user.id }, update: data, create: { userId: user.id, ...data } });
+}
+
+export async function unsubscribe(_: Result, f: FormData): Promise<Result> {
+  const limited = await limit("newsletter", "unsubscribe");
+  if (limited) return { ok: false, message: limited };
+  const email = await unsubscribeEmail(String(f.get("t") ?? ""), String(f.get("id") ?? ""), String(f.get("k") ?? ""));
+  if (!email) return { ok: false, message: "This link isn't valid." };
+  await db.emailOptOut.upsert({ where: { email }, update: {}, create: { email } });
+  return { ok: true, message: "Done. We won't send you these emails again." };
 }

@@ -1,18 +1,20 @@
 "use server";
 
-import { ORDER_ALERT_KEY } from "@/lib/order-alert";
+import { BAG_REMINDERS_KEY, ORDER_ALERT_KEY, REVIEW_REQUESTS_KEY } from "@/lib/notify";
+import { getSettings } from "@/lib/settings";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { createSession, destroySession, requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { assignableRoles, can, isStaffRole } from "@/lib/permissions";
 import { limit, limitAccount } from "@/lib/rate-limit";
-import { generateOtp, passwordError, safeEqualHex, sha256 } from "@/lib/security";
+import { generateOtp, generateToken, passwordError, safeEqualHex, sha256 } from "@/lib/security";
 import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
-import { isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
+import { formatPrice, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
 import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { trackToken } from "@/lib/order-access";
 
@@ -47,6 +49,56 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
 export async function logout() {
   await destroySession("admin");
   redirect("/admin/login");
+}
+
+// Hashed with a prefix, so a staff link never works on the customer reset page or the other way round
+const staffResetHash = (token: string) => sha256(`staff:${token}`);
+
+export async function forgotAdminPassword(_: FormState, f: FormData): Promise<FormState> {
+  const limited = await limit("reset", "admin");
+  if (limited) return { error: limited };
+  const email = emailSchema.safeParse(f.get("email"));
+  if (!email.success) return { error: "Enter a valid email address." };
+  const generic = { ok: true, message: "If that's a staff email, a reset link is on its way. It works for 30 minutes." };
+  // All the work happens after the reply, so timing doesn't reveal which emails are staff
+  after(async () => {
+    try {
+      const user = await db.user.findUnique({ where: { email: email.data } });
+      if (!user || !user.isActive || !isStaffRole(user.role)) return;
+      // One link every 2 minutes per account, however many computers ask
+      if (user.resetExpiresAt && user.resetExpiresAt.getTime() - Date.now() > 28 * 60_000) return;
+      const token = generateToken();
+      await db.user.update({ where: { id: user.id }, data: { resetHash: staffResetHash(token), resetExpiresAt: new Date(Date.now() + 30 * 60_000) } });
+      await audit(user, "auth.reset_request");
+      await sendEmail({ to: user.email, ...templates.staffReset(`${siteUrl()}/admin/login/reset?token=${token}`) });
+    } catch (e) {
+      console.error("[admin-reset]", (e as Error).message);
+    }
+  });
+  return generic;
+}
+
+export async function resetAdminPassword(_: FormState, f: FormData): Promise<FormState> {
+  const limited = await limit("verify", "admin-reset");
+  if (limited) return { error: limited };
+  const password = str(f, "password");
+  const problem = password.length < 12 ? "Use at least 12 characters." : passwordError(password);
+  if (problem) return { error: problem };
+  const invalid = { error: "This link is invalid or has expired. Ask for a new one." };
+  const token = str(f, "token");
+  if (!/^[a-f0-9]{64}$/.test(token)) return invalid;
+  const where = { resetHash: staffResetHash(token), resetExpiresAt: { gt: new Date() }, isActive: true };
+  const user = await db.user.findFirst({ where });
+  if (!user || !isStaffRole(user.role)) return invalid;
+  // The link is checked again in the update, so it can only be used once
+  const { count } = await db.user.updateMany({
+    where: { id: user.id, ...where },
+    data: { password: await bcrypt.hash(password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
+  });
+  if (!count) return invalid;
+  await audit(user, "auth.password_reset");
+  sendEmailLater({ to: user.email, ...templates.staffPasswordChanged() });
+  return { ok: true, message: "Password changed. You can sign in now." };
 }
 
 /* ---------------- Uploads ---------------- */
@@ -224,15 +276,21 @@ export async function updateOrderStatus(id: string, status: string) {
     }
     await tx.order.update({
       where: { id },
-      data: { status, ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date() } : {}) },
+      data: {
+        status,
+        deliveredAt: status === "DELIVERED" ? new Date() : null,
+        ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date(), receiptSentAt: order.receiptSentAt ?? new Date() } : {}),
+      },
     });
   });
   await audit(actor, "order.status", `BB-${order.number}`, `${order.status} → ${status}`);
   if (["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(status)) {
+    // Cash is collected on delivery, so this email doubles as the receipt
+    const paid = status === "DELIVERED" && !order.isPaid && !order.receiptSentAt ? formatPrice(order.total, (await getSettings()).currency) : undefined;
     sendEmailLater({
       to: order.email,
       ...templates.orderStatus({
-        name: order.name.split(" ")[0], number: order.number, status, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
+        name: order.name.split(" ")[0], number: order.number, status, paid, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
         trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
       }),
     });
@@ -258,6 +316,12 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
   if (f.get(ORDER_ALERT_KEY) !== null) {
     await db.setting.upsert({ where: { key: ORDER_ALERT_KEY }, update: { value: alert }, create: { key: ORDER_ALERT_KEY, value: alert } });
   }
+  if (f.get("emailToggles") !== null) {
+    for (const key of [REVIEW_REQUESTS_KEY, BAG_REMINDERS_KEY]) {
+      const value = f.get(key) === "on" ? "on" : "off";
+      await db.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
+    }
+  }
   for (const key of keys) {
     if (f.get(key) === null) continue;
     const value = str(f, key).slice(0, 300);
@@ -278,7 +342,7 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
   if (limited) return { error: limited };
   const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
   if (!(await bcrypt.compare(current, user.password))) return { error: "Current password is incorrect." };
-  const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), tokenVersion: { increment: 1 } } });
+  const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } } });
   await createSession("admin", updated);
   await audit(actor, "auth.password_change");
   return { ok: true, message: "Password updated. Other sessions were signed out." };

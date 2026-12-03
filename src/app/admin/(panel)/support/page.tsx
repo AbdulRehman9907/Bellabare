@@ -28,7 +28,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="Support inbox" description="Messages from the contact form. Add internal notes and track progress." />
+      <PageHeader title="Support inbox" description="Messages from the contact form. Reply to customers, add internal notes and track progress." />
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
         {[undefined, ...STATUSES].map((s) => (
           <Link key={s ?? "all"} href={qs({ status: s, id: undefined })} className={cn("shrink-0 rounded-full px-3 py-1.5 text-[13px]", status === s ? "bg-ink text-paper" : "text-muted hover:bg-sand hover:text-ink")}>
@@ -62,7 +62,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
               msg={{
                 id: selected.id, name: selected.name, email: selected.email, phone: selected.phone, subject: selected.subject, message: selected.message,
                 orderRef: selected.orderRef, status: selected.status, createdAt: selected.createdAt.toISOString(),
-                notes: selected.notes.map((n) => ({ id: n.id, author: n.author, note: n.note, createdAt: n.createdAt.toISOString() })),
+                notes: selected.notes.map((n) => ({ id: n.id, author: n.author, note: n.note, isReply: n.isReply, createdAt: n.createdAt.toISOString() })),
               }}
             />
           )}

@@ -20,7 +20,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     tab === "customers"
       ? db.customer.findMany({
           where: q ? { OR: [{ name: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }, { phone: { contains: q, mode: "insensitive" as const } }] } : {},
-          include: { orders: { select: { total: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
+          include: { orders: { select: { total: true, refundAmount: true, status: true, createdAt: true }, orderBy: { createdAt: "desc" } } },
           take: 300,
         })
       : [],
@@ -33,7 +33,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
   const rows = customers
     .map((c) => {
       const valid = c.orders.filter((o) => o.status !== "CANCELLED");
-      return { ...c, spent: valid.reduce((s, o) => s + o.total, 0), count: c.orders.length, last: c.orders[0]?.createdAt, account: accounts.find((a) => a.email === c.email) };
+      return { ...c, spent: valid.reduce((s, o) => s + o.total - o.refundAmount, 0), count: c.orders.length, last: c.orders[0]?.createdAt, account: accounts.find((a) => a.email === c.email) };
     })
     .sort((a, b) => b.spent - a.spent);
 

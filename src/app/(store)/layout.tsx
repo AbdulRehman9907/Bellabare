@@ -30,7 +30,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
   return (
     <StoreInfoProvider value={{ currency: settings.currency, shippingFee: settings.shippingFee, freeShippingOver: settings.freeShippingOver }}>
       <ToastProvider>
-        <CartProvider>
+        <CartProvider signedIn={!!user}>
           <WishlistProvider>
             <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:bg-ink focus:px-4 focus:py-2 focus:text-paper">
               Skip to content

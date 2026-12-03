@@ -22,7 +22,7 @@ function F({ label, hint, children }: { label: string; hint?: string; children: 
   );
 }
 
-export function StoreSettingsForm({ settings, alertEmail }: { settings: StoreSettings; alertEmail: string }) {
+export function StoreSettingsForm({ settings, emails }: { settings: StoreSettings; emails: { alertEmail: string; reviewRequests: boolean; bagReminders: boolean } }) {
   const [state, action, pending] = useActionState(saveSettings, null);
   return (
     <form action={action} className="rounded-lg border border-line bg-white">
@@ -37,10 +37,16 @@ export function StoreSettingsForm({ settings, alertEmail }: { settings: StoreSet
         <F label="Low stock alert at" hint="Products at or below this quantity are flagged.">
           <input name="lowStockThreshold" type="number" min={0} defaultValue={settings.lowStockThreshold} className="field" />
         </F>
-        <F label="Send new order alerts to" hint="Leave empty to use the super admin sign-in email."><input name="orderAlertEmail" type="email" maxLength={160} defaultValue={alertEmail} className="field" /></F>
+        <F label="Send store alerts to" hint="New orders, support messages and low stock. Leave empty to use the super admin sign-in email."><input name="orderAlertEmail" type="email" maxLength={160} defaultValue={emails.alertEmail} className="field" /></F>
         <F label="Business address"><input name="businessAddress" defaultValue={settings.businessAddress} className="field" /></F>
         <F label="Return window (days)"><input name="returnDays" type="number" min={0} defaultValue={settings.returnDays} className="field" /></F>
         <F label="Delivery time"><input name="deliveryTime" defaultValue={settings.deliveryTime} className="field" /></F>
+        <fieldset className="space-y-2 sm:col-span-2">
+          <legend className="mb-1.5 text-xs font-medium">Automatic customer emails</legend>
+          <input type="hidden" name="emailToggles" value="1" />
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="emailReviewRequests" defaultChecked={emails.reviewRequests} className="accent-ink" /> Ask for a review 3 days after delivery</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="emailBagReminders" defaultChecked={emails.bagReminders} className="accent-ink" /> Remind signed-in customers about a bag they left</label>
+        </fieldset>
       </div>
       <div className="flex items-center justify-end gap-4 border-t border-line px-5 py-4">
         <Msg state={state} />

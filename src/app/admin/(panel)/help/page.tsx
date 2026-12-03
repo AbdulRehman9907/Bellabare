@@ -6,7 +6,7 @@ import { Check, Minus } from "lucide-react";
 export const metadata = { title: "Roles & permissions" };
 
 const NAMES: Record<string, string> = {
-  dashboard: "Dashboard", orders: "View & update orders", "orders.delete": "Delete orders", products: "Add & edit products", "products.delete": "Delete products",
+  dashboard: "Dashboard", orders: "View & update orders", "orders.delete": "Delete orders", "orders.refund": "Record refunds", products: "Add & edit products", "products.delete": "Delete products",
   categories: "Categories", coupons: "Coupons", support: "Support inbox", reviews: "Moderate reviews", storefront: "Edit homepage", customers: "Customers",
   team: "Manage team", settings: "Store settings", audit: "Audit log", ledger: "Ledger & accounts", partners: "Partner equity", "finance.view": "Profit & cost figures",
 };

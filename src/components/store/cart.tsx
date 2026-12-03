@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { noteBag } from "@/app/(store)/actions";
 
 export type CartItem = {
   key: string; // productId|size|color
@@ -30,7 +31,7 @@ type CartCtx = {
 const Ctx = createContext<CartCtx | null>(null);
 const STORAGE = "bellabare-cart";
 
-export function CartProvider({ children }: { children: React.ReactNode }) {
+export function CartProvider({ signedIn, children }: { signedIn: boolean; children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -49,6 +50,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE, JSON.stringify(items));
     } catch {}
   }, [items, ready]);
+
+  // For the bag reminder email. Waits for a pause, so quick changes send one request.
+  const noted = useRef("[]");
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    const bag = items.map((i) => ({ key: i.key, quantity: i.quantity }));
+    const now = JSON.stringify(bag);
+    if (now === noted.current) return;
+    const t = setTimeout(() => {
+      noted.current = now;
+      noteBag(bag).catch(() => {});
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [items, ready, signedIn]);
 
   const add = useCallback<CartCtx["add"]>((item, qty = 1) => {
     const key = `${item.productId}|${item.size}|${item.color}`;

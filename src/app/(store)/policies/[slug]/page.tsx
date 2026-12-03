@@ -34,6 +34,7 @@ function policies(s: StoreSettings): Record<string, Policy> {
       sections: [
         ["What we collect", "Your name, contact details and delivery address when you order or create an account, plus your order history."],
         ["Why we use it", "Only to process and deliver orders, provide support, and — if you opt in — send you news about new arrivals."],
+        ["Review requests and bag reminders", "After a delivery we may ask for a review. If you're signed in and leave something in your bag, we may remind you. We only store that your bag isn't empty, not what's in it. Every one of these emails has a link to stop them."],
         ["What we never do", "We never sell your data. Product names never appear on delivery labels."],
         ["Security", "Passwords are hashed, sessions use secure HTTP-only cookies, and admin access is role-restricted and logged."],
         ["Your rights", `Email ${s.contactEmail} to access, correct or delete your personal data.`],

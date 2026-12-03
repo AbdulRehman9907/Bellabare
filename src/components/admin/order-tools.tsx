@@ -14,7 +14,7 @@ export function PaidToggle({ id, paid }: { id: string; paid: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <span className={on ? "text-olive" : ""}>{on ? "Paid" : "Not collected"}</span>
-      <Switch on={on} disabled={busy} label="Payment collected" onChange={() => start(async () => { await togglePaid(id); setOn(!on); toast(on ? "Marked unpaid" : "Marked as paid"); })} />
+      <Switch on={on} disabled={busy} label="Payment collected" onChange={() => start(async () => { const res = await togglePaid(id); if (res?.ok) setOn(!on); toast(res?.error ?? res?.message ?? "Saved"); })} />
     </span>
   );
 }

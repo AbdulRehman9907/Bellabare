@@ -20,6 +20,7 @@ export const PERMISSIONS = {
   dashboard: STAFF,
   orders: STAFF,
   "orders.delete": ADMIN,
+  "orders.refund": ADMIN,
   products: STAFF,
   "products.delete": ADMIN,
   categories: ADMIN,

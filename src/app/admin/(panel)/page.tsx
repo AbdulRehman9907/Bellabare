@@ -26,8 +26,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   prevSince.setDate(prevSince.getDate() - 14);
 
   const [orders, prevOrders, recent, customers, lowStock, statusGroups, topItems, productCount] = await Promise.all([
-    db.order.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" } }, select: { total: true, createdAt: true, costTotal: true } }),
-    db.order.findMany({ where: { createdAt: { gte: prevSince, lt: since }, status: { not: "CANCELLED" } }, select: { total: true } }),
+    db.order.findMany({ where: { createdAt: { gte: since }, status: { not: "CANCELLED" } }, select: { total: true, refundAmount: true, createdAt: true, costTotal: true } }),
+    db.order.findMany({ where: { createdAt: { gte: prevSince, lt: since }, status: { not: "CANCELLED" } }, select: { total: true, refundAmount: true } }),
     db.order.findMany({ orderBy: { createdAt: "desc" }, take: 6, include: { _count: { select: { items: true } } } }),
     db.customer.count(),
     db.product.findMany({ where: { stock: { lte: settings.lowStockThreshold }, active: true }, orderBy: { stock: "asc" }, take: 6 }),
@@ -46,8 +46,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     db.supportMessage.count({ where: { status: "OPEN" } }),
   ]);
 
-  const revenue = orders.reduce((s, o) => s + o.total, 0);
-  const prevRevenue = prevOrders.reduce((s, o) => s + o.total, 0);
+  const revenue = orders.reduce((s, o) => s + o.total - o.refundAmount, 0);
+  const prevRevenue = prevOrders.reduce((s, o) => s + o.total - o.refundAmount, 0);
   const change = prevRevenue ? Math.round(((revenue - prevRevenue) / prevRevenue) * 100) : null;
   const aov = orders.length ? Math.round(revenue / orders.length) : 0;
   const cogs = orders.reduce((s, o) => s + o.costTotal, 0);

@@ -9,6 +9,7 @@ import { Card, CardHeader, StatusBadge } from "@/components/admin/ui";
 import { DeleteOrderButton, OrderStatusSelect } from "@/components/admin/order-status";
 import { PrintButton } from "@/components/admin/print-button";
 import { PaidToggle, ShipmentForm } from "@/components/admin/order-tools";
+import { RefundForm } from "@/components/admin/refund-form";
 import { can } from "@/lib/permissions";
 
 export const metadata = { title: "Order" };
@@ -23,6 +24,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   if (!order) notFound();
   const p = (n: number) => formatPrice(n, settings.currency);
   const finance = can(me.role, "finance.view");
+  const profit = order.total - order.refundAmount - order.shipping - order.costTotal;
   const step = ORDER_STATUSES.indexOf(order.status as (typeof ORDER_STATUSES)[number]);
   const flow = ORDER_STATUSES.filter((s) => s !== "CANCELLED");
 
@@ -85,10 +87,11 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd>{order.shipping ? p(order.shipping) : "Free"}</dd></div>
             <div className="flex justify-between border-t border-line pt-2 text-base font-medium"><dt>Total</dt><dd>{p(order.total)}</dd></div>
             <div className="flex items-center justify-between text-xs text-muted"><dt>Cash on delivery</dt><dd className="print:hidden"><PaidToggle id={order.id} paid={order.isPaid} /></dd></div>
+            {order.refundAmount > 0 && <div className="flex justify-between text-wine"><dt>Refunded{order.refundedAt && ` ${order.refundedAt.toLocaleDateString("en-GB", { dateStyle: "medium" })}`}</dt><dd>−{p(order.refundAmount)}</dd></div>}
             {finance && (
               <div className="flex justify-between border-t border-dashed border-line pt-2 text-xs text-muted">
                 <dt>Stock cost {p(order.costTotal)}, gross profit</dt>
-                <dd className={order.total - order.shipping - order.costTotal >= 0 ? "text-olive" : "text-wine"}>{p(order.total - order.shipping - order.costTotal)}</dd>
+                <dd className={profit >= 0 ? "text-olive" : "text-wine"}>{p(profit)}</dd>
               </div>
             )}
           </dl>
@@ -116,6 +119,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             </div>
           </Card>
           <ShipmentForm id={order.id} courierName={order.courierName} trackingNumber={order.trackingNumber} courierUrl={order.courierUrl} notes={order.notes} />
+          {order.isPaid && order.refundAmount < order.total && can(me.role, "orders.refund") && <RefundForm key={order.refundAmount} id={order.id} left={order.total - order.refundAmount} />}
           {can(me.role, "orders.delete") && <div className="px-1 print:hidden"><DeleteOrderButton id={order.id} /></div>}
         </div>
       </div>
