@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { Sidebar } from "@/components/admin/sidebar";
+import { ConfirmHost } from "@/components/admin/confirm";
 import { ToastProvider } from "@/components/toast";
 
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="mx-auto max-w-[1280px] px-4 pb-28 pt-6 md:px-10 md:pt-10 lg:pb-10">{children}</div>
         </div>
       </div>
+      <ConfirmHost />
     </ToastProvider>
   );
 }

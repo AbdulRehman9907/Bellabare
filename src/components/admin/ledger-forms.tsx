@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeftRight, Banknote, Building2, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { adjustAccount, deleteAccount, deleteExpense, saveAccount, saveExpense, transferFunds, type FinState } from "@/app/admin/finance-actions";
@@ -54,7 +55,7 @@ export function ExpenseDelete({ id, title }: { id: string; title: string }) {
   const [busy, start] = useTransition();
   const { toast } = useToast();
   return (
-    <button disabled={busy} title="Delete" onClick={() => confirm(`Delete “${title}”? Its amount goes back to the account it was paid from.`) && start(async () => { await deleteExpense(id); toast("Expense deleted", { tone: "info" }); })} className="p-1.5 text-muted hover:text-wine">
+    <button disabled={busy} title="Delete" onClick={async () => (await askConfirm(`Delete “${title}”? Its amount goes back to the account it was paid from.`)) && start(async () => { await deleteExpense(id); toast("Expense deleted", { tone: "info" }); })} className="p-1.5 text-muted hover:text-wine">
       <Trash2 size={14} />
     </button>
   );
@@ -93,7 +94,7 @@ export function AccountsPanel({ accounts, currency }: { accounts: Acc[]; currenc
                 <p className="truncate text-xs text-muted">{[a.bankName, a.accountNumber].filter(Boolean).join(", ") || a.type.toLowerCase()}</p>
               </div>
               <button onClick={() => setPanel({ adjust: a })} className="text-sm font-medium hover:underline" title="Adjust balance">{p(a.balance)}</button>
-              <button disabled={busy} onClick={() => confirm(`Delete ${a.name}?`) && start(async () => { const r = await deleteAccount(a.id); toast(r?.error ?? "Account deleted", { tone: r?.error ? "error" : "info" }); })} className="hidden p-1 text-muted hover:text-wine group-hover:block" title="Delete"><Trash2 size={13} /></button>
+              <button disabled={busy} onClick={async () => (await askConfirm(`Delete ${a.name}?`)) && start(async () => { const r = await deleteAccount(a.id); toast(r?.error ?? "Account deleted", { tone: r?.error ? "error" : "info" }); })} className="hidden p-1 text-muted hover:text-wine group-hover:block" title="Delete"><Trash2 size={13} /></button>
             </li>
           );
         })}

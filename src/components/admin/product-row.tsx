@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ExternalLink, Pencil, Trash2 } from "lucide-react";
@@ -61,8 +62,8 @@ export function ProductRowActions({ id, slug, name, canDelete }: { id: string; s
       {canDelete && <button
         title="Delete"
         disabled={pending}
-        onClick={() => {
-          if (confirm(`Delete “${name}”? Past orders keep their line items.`)) start(() => deleteProduct(id));
+        onClick={async () => {
+          if ((await askConfirm(`Delete “${name}”? Past orders keep their line items.`))) start(() => deleteProduct(id));
         }}
         className="p-2 text-muted hover:text-wine"
       >

@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { PasswordField } from "@/components/admin/password-field";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Pencil, Plus, ShieldCheck, X } from "lucide-react";
@@ -51,7 +52,7 @@ export function TeamManager({ staff, roles, meId }: { staff: Staff[]; roles: str
                   <button onClick={() => setMode(u)} className="p-2 text-muted hover:text-ink" title="Edit"><Pencil size={15} /></button>
                   <button
                     disabled={busy}
-                    onClick={() => (u.isActive ? confirm(`Deactivate ${u.name}? They'll be signed out immediately.`) : true) && start(async () => {
+                    onClick={async () => (u.isActive ? (await askConfirm(`Deactivate ${u.name}? They'll be signed out immediately.`, "Deactivate")) : true) && start(async () => {
                       const r = await setUserActive(u.id, !u.isActive);
                       toast(r?.error ?? (u.isActive ? `${u.name} deactivated` : `${u.name} reactivated`), { tone: r?.error ? "error" : "success" });
                     })}

@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteCoupon, saveCoupon, toggleCoupon } from "@/app/admin/ops-actions";
@@ -69,7 +70,7 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
                   <Switch on={c.isActive} label={`Toggle ${c.code}`} onChange={() => start(() => toggleCoupon(c.id))} disabled={busy} />
                   <button onClick={() => setEditing(c)} className="p-2 text-muted hover:text-ink" title="Edit"><Pencil size={15} /></button>
                   <button
-                    onClick={() => confirm(`Delete ${c.code}? Past orders keep their discount.`) && start(async () => { await deleteCoupon(c.id); toast(`${c.code} deleted`, { tone: "info" }); })}
+                    onClick={async () => (await askConfirm(`Delete ${c.code}? Past orders keep their discount.`)) && start(async () => { await deleteCoupon(c.id); toast(`${c.code} deleted`, { tone: "info" }); })}
                     className="p-2 text-muted hover:text-wine" title="Delete"
                   ><Trash2 size={15} /></button>
                 </li>

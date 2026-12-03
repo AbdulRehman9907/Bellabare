@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { addInvestment, deleteInvestment, deletePartner, savePartner, setSplitModel } from "@/app/admin/finance-actions";
@@ -48,7 +49,7 @@ export function InvestmentForm({ partners }: { partners: { id: string; name: str
 export function InvestmentDelete({ id }: { id: string }) {
   const [busy, start] = useTransition();
   return (
-    <button disabled={busy} onClick={() => confirm("Delete this capital entry?") && start(() => deleteInvestment(id))} className="p-1 text-muted hover:text-wine" title="Delete"><Trash2 size={13} /></button>
+    <button disabled={busy} onClick={async () => (await askConfirm("Delete this capital entry?")) && start(() => deleteInvestment(id))} className="p-1 text-muted hover:text-wine" title="Delete"><Trash2 size={13} /></button>
   );
 }
 
@@ -71,7 +72,7 @@ export function PartnerForm({ partners }: { partners: { id: string; name: string
           <li key={p.id} className="flex items-center gap-2 px-5 py-2.5 text-sm">
             <span className="flex-1">{p.name} <span className="text-xs text-muted">{p.splitPct}%</span></span>
             <button onClick={() => setEditing(p)} className="p-1 text-muted hover:text-ink" title="Edit"><Pencil size={13} /></button>
-            <button disabled={busy} onClick={() => confirm(`Remove ${p.name} and their capital history?`) && start(() => deletePartner(p.id))} className="p-1 text-muted hover:text-wine" title="Delete"><Trash2 size={13} /></button>
+            <button disabled={busy} onClick={async () => (await askConfirm(`Remove ${p.name} and their capital history?`, "Remove")) && start(() => deletePartner(p.id))} className="p-1 text-muted hover:text-wine" title="Delete"><Trash2 size={13} /></button>
           </li>
         ))}
       </ul>

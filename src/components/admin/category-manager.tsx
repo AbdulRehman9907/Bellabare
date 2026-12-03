@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { deleteCategory, moveCategory, saveCategory, toggleCategory, uploadImages } from "@/app/admin/actions";
@@ -86,8 +87,8 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
               <button
                 disabled={busy}
                 title="Delete"
-                onClick={() => {
-                  if (!confirm(`Delete “${c.name}”?`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm(`Delete “${c.name}”?`))) return;
                   start(async () => {
                     const res = await deleteCategory(c.id);
                     setDeleteError(res?.error ?? "");

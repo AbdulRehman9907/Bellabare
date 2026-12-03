@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { useState, useTransition } from "react";
 import { setUserActive } from "@/app/admin/ops-actions";
 import { useToast } from "../toast";
@@ -15,8 +16,8 @@ export function CustomerActive({ id, active }: { id: string; active: boolean }) 
         on={on}
         disabled={busy}
         label="Account active"
-        onChange={() => {
-          if (on && !confirm("Deactivate this customer account? They'll be signed out and can't sign in.")) return;
+        onChange={async () => {
+          if (on && !(await askConfirm("Deactivate this customer account? They'll be signed out and can't sign in.", "Deactivate"))) return;
           start(async () => {
             const r = await setUserActive(id, !on);
             if (r?.error) return toast(r.error, { tone: "error" });

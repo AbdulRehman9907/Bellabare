@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import Link from "next/link";
 import { useActionState, useEffect, useRef, useTransition } from "react";
 import { Mail, Phone, Trash2 } from "lucide-react";
@@ -41,7 +42,7 @@ export function SupportThread({ msg }: { msg: Msg }) {
             <option value="RESOLVED">Resolved</option>
             <option value="CLOSED">Closed</option>
           </select>
-          <button onClick={() => confirm("Delete this message?") && start(() => deleteSupport(msg.id))} className="p-2 text-muted hover:text-wine" title="Delete"><Trash2 size={15} /></button>
+          <button onClick={async () => (await askConfirm("Delete this message?")) && start(() => deleteSupport(msg.id))} className="p-2 text-muted hover:text-wine" title="Delete"><Trash2 size={15} /></button>
         </div>
       </div>
       <div className="space-y-4 p-5">

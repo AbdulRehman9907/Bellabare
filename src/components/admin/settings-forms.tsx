@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/components/admin/confirm";
 import { PasswordField } from "@/components/admin/password-field";
 import { useActionState, useTransition } from "react";
 import { X } from "lucide-react";
@@ -110,7 +111,7 @@ export function AdminsForm({ admins, currentId }: { admins: { id: string; name: 
               <button
                 disabled={busy}
                 title="Remove access"
-                onClick={() => confirm(`Remove ${a.name}'s admin access?`) && start(() => removeAdmin(a.id))}
+                onClick={async () => (await askConfirm(`Remove ${a.name}'s admin access?`, "Remove")) && start(() => removeAdmin(a.id))}
                 className="p-1 text-muted hover:text-wine"
               >
                 <X size={15} />
