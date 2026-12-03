@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "@/components/admin/password-field";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { Pencil, Plus, ShieldCheck, X } from "lucide-react";
 import { createStaff, setUserActive, updateStaff } from "@/app/admin/ops-actions";
@@ -81,7 +82,7 @@ export function TeamManager({ staff, roles, meId }: { staff: Staff[]; roles: str
               </select>
             </Field>
             <Field label={editing ? "Reset password (optional)" : "Temporary password"} hint="8+ characters with upper, lower, number and symbol. Share it privately.">
-              <input name="password" type="password" required={!editing} autoComplete="new-password" className="field" />
+              <PasswordField name="password" required={!editing} autoComplete="new-password" />
             </Field>
             {(mode === "new" ? cState : uState)?.error && <p className="text-sm text-wine">{(mode === "new" ? cState : uState)?.error}</p>}
             <button disabled={creating || updating} className="btn-dark h-10 w-full">{creating || updating ? "Saving…" : editing ? "Save" : "Add member"}</button>

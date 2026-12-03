@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "@/components/admin/password-field";
 import { useActionState, useTransition } from "react";
 import { X } from "lucide-react";
 import { addAdmin, changeEmail, changePassword, removeAdmin, saveSettings, type FormState } from "@/app/admin/actions";
@@ -67,7 +68,7 @@ export function EmailForm({ current }: { current: string }) {
           <>
             <p className="break-words text-sm text-muted">Current email: <span className="text-ink">{current}</span></p>
             <F label="New email"><input name="email" type="email" required autoComplete="off" className="field" /></F>
-            <F label="Current password"><input name="current" type="password" required autoComplete="current-password" className="field" /></F>
+            <F label="Current password"><PasswordField name="current" required autoComplete="current-password" /></F>
             <Msg state={state} />
             <button name="step" value="send" disabled={busy} className="btn-dark h-10 w-full">{busy ? "Sending…" : "Send code"}</button>
           </>
@@ -83,8 +84,8 @@ export function PasswordForm() {
     <form action={action} className="rounded-lg border border-line bg-white">
       <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Change password</h2>
       <div className="space-y-4 p-5">
-        <F label="Current password"><input name="current" type="password" required autoComplete="current-password" className="field" /></F>
-        <F label="New password" hint="8+ chars with upper, lower, number and symbol."><input name="next" type="password" required autoComplete="new-password" className="field" /></F>
+        <F label="Current password"><PasswordField name="current" required autoComplete="current-password" /></F>
+        <F label="New password" hint="8+ chars with upper, lower, number and symbol."><PasswordField name="next" required autoComplete="new-password" /></F>
         <Msg state={state} />
         <button disabled={pending} className="btn-dark h-10 w-full">Update password</button>
       </div>
