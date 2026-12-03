@@ -82,6 +82,15 @@ model Product {
   @@index([active, categoryId])
 }
 
+/// Attempt counters shared by every server. Keys are hashed, so no emails or IP addresses are stored.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 model Review {
   id        String   @id @default(cuid())
   productId String

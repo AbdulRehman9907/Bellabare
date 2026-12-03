@@ -48,3 +48,8 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export function formatDate(d: Date | string) {
   return new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
+
+/** True only for links inside this site. Browsers also read a slash followed by a backslash or tab as another site. */
+export function isLocalPath(v: unknown): v is string {
+  return typeof v === "string" && /^\/(?![/\\])[^\\\x00-\x1f]*$/.test(v);
+}

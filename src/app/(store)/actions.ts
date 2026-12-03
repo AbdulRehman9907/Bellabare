@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { cookies } from "next/headers";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { STORE_TAG } from "@/lib/store-tag";
@@ -11,6 +12,7 @@ import { limit } from "@/lib/rate-limit";
 import { checkoutSchema, emailSchema, fd, firstError, reviewSchema, supportSchema } from "@/lib/validation";
 import { sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { formatPrice, productImages } from "@/lib/utils";
+import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { trackToken } from "@/lib/order-access";
 
 type Result = { ok: boolean; message: string } | null;
@@ -28,12 +30,12 @@ export async function subscribe(_: Result, formData: FormData): Promise<Result> 
 
 /* ---------- Coupons ---------- */
 
-async function customerCouponUses(code: string, who: { email: string; phone?: string; userId?: string | null }) {
+async function customerCouponUses(code: string, who: { email: string; phone?: string; userId?: string | null }, client: Prisma.TransactionClient = db) {
   const or: object[] = [{ email: who.email.toLowerCase() }];
   if (who.userId) or.push({ userId: who.userId });
   const digits = (who.phone ?? "").replace(/\D/g, "").slice(-10);
   if (digits.length === 10) or.push({ phone: { endsWith: digits } });
-  return db.order.count({ where: { couponCode: code, status: { not: "CANCELLED" }, OR: or } });
+  return client.order.count({ where: { couponCode: code, status: { not: "CANCELLED" }, OR: or } });
 }
 
 export type CouponPreview = { ok: true; code: string; discount: number; freeShipping: boolean; label: string } | { ok: false; message: string };
@@ -104,6 +106,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
   let couponCode = "";
   let couponId: string | null = null;
   let couponLimit = 0;
+  let perCustomer = 0;
   if (data.couponCode) {
     const code = data.couponCode.toUpperCase();
     const coupon = await db.coupon.findUnique({ where: { code } });
@@ -118,6 +121,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     couponCode = code;
     couponId = coupon.id;
     couponLimit = coupon.usageLimit;
+    perCustomer = coupon.perCustomerLimit;
   }
 
   const shipping = shippingFee(subtotal - discount, settings.shippingFee, settings.freeShippingOver, freeShip);
@@ -125,6 +129,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
 
   try {
     const order = await db.$transaction(async (tx) => {
+      await lockOrders(tx);
       // Atomic stock decrement: fails if another order took the last units in the meantime
       for (const [id, qty] of needed) {
         const res = await tx.product.updateMany({ where: { id, stock: { gte: qty } }, data: { stock: { decrement: qty } } });
@@ -136,6 +141,8 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
           data: { usedCount: { increment: 1 } },
         });
         if (res.count === 0) throw new Error("COUPON");
+        // Checked again under the lock, so two orders sent at once can't both use it
+        if (perCustomer > 0 && (await customerCouponUses(couponCode, { email: data.email, phone: data.phone, userId: customerUser?.id }, tx)) >= perCustomer) throw new Error("COUPON_USED");
       }
       const customer = await tx.customer.upsert({
         where: { email: data.email },
@@ -164,7 +171,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
           items: { create: items },
         },
       });
-    });
+    }, ORDER_TX);
 
     // Remember this order in the browser that placed it, so its confirmation page can show full details
     (await cookies()).set("bb_last_order", order.id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24, path: "/" });
@@ -183,6 +190,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     const msg = (e as Error).message;
     if (msg === "STOCK") return { ok: false, message: "Some items sold out while you were checking out. Please review your bag." };
     if (msg === "COUPON") return { ok: false, message: "That coupon just reached its usage limit." };
+    if (msg === "COUPON_USED") return { ok: false, message: "You've already used this coupon." };
     console.error("[checkout]", e);
     return { ok: false, message: "We couldn't place your order. Please try again." };
   }
@@ -213,17 +221,10 @@ export async function submitReview(_: Result, formData: FormData): Promise<Resul
   }
 
   await db.review.create({
-    data: { productId: product.id, userId: user?.id ?? null, name: user ? user.name : r.name, rating: r.rating, title: r.title, comment: r.comment, verified },
+    data: { productId: product.id, userId: user?.id ?? null, name: user ? user.name : r.name, rating: r.rating, title: r.title, comment: r.comment, verified, approved: false },
   });
-  await recomputeRating(product.id);
-  revalidateTag(STORE_TAG);
-  revalidatePath(`/product/${product.slug}`);
-  return { ok: true, message: "Thank you! Your review is live." };
-}
-
-export async function recomputeRating(productId: string) {
-  const agg = await db.review.aggregate({ where: { productId, approved: true }, _avg: { rating: true }, _count: true });
-  await db.product.update({ where: { id: productId }, data: { rating: Math.round((agg._avg.rating ?? 0) * 10) / 10, numReviews: agg._count } });
+  revalidatePath("/admin", "layout");
+  return { ok: true, message: "Thank you! Your review will appear once we've checked it." };
 }
 
 /* ---------- Support ---------- */

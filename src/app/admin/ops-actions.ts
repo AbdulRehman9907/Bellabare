@@ -11,8 +11,9 @@ import { assignableRoles, canManage } from "@/lib/permissions";
 import { passwordError, PK_PHONE_RE, normalizePhone } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, type Storefront } from "@/lib/settings";
 import { shippingFee } from "@/lib/pricing";
-import { recomputeRating } from "@/app/(store)/actions";
-import { productImages } from "@/lib/utils";
+import { recomputeRating } from "@/lib/ratings";
+import { lockOrders, ORDER_TX } from "@/lib/order-lock";
+import { isLocalPath, productImages } from "@/lib/utils";
 
 export type OpState = { ok?: boolean; error?: string; message?: string } | null;
 const s = (f: FormData, k: string, max = 300) => String(f.get(k) ?? "").trim().slice(0, max);
@@ -76,7 +77,7 @@ export async function deleteCoupon(id: string) {
 
 /* ================= Storefront (homepage & essentials) ================= */
 
-const safeHref = (v: string) => (v.startsWith("/") && !v.startsWith("//") ? v : "/shop");
+const safeHref = (v: string) => (isLocalPath(v) ? v : "/shop");
 const safeImg = (v: string) => (v === "" || v.startsWith("/") || v.startsWith("https://") ? v : "");
 
 export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> {
@@ -288,6 +289,7 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
   const shipping = d.waiveShipping ? 0 : shippingFee(subtotal - discount, settings.shippingFee, settings.freeShippingOver);
   try {
     const order = await db.$transaction(async (tx) => {
+      await lockOrders(tx);
       for (const it of items) {
         const res = await tx.product.updateMany({ where: { id: it.productId, stock: { gte: it.quantity } }, data: { stock: { decrement: it.quantity } } });
         if (res.count === 0) throw new Error(`STOCK:${it.name}`);
@@ -301,7 +303,7 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
           status: "CONFIRMED", source: "MANUAL", items: { create: items },
         },
       });
-    });
+    }, ORDER_TX);
     await audit(actor, "order.manual_create", `BB-${order.number}`, `${items.length} items`);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };
@@ -313,5 +315,6 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
 }
 
 export async function goToOrder(id: string) {
+  await requireStaff("orders");
   redirect(`/admin/orders/${id}`);
 }

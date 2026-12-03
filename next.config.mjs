@@ -30,7 +30,7 @@ const securityHeaders = [
 const nextConfig = {
   outputFileTracingRoot: path.resolve("."),
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: "12mb" } },
+  experimental: { serverActions: { bodySizeLimit: "5mb" } },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

@@ -8,6 +8,8 @@ const secret = () => new TextEncoder().encode(process.env.AUTH_SECRET || "dev-on
 
 async function valid(token: string | undefined, kind: string) {
   if (!token) return false;
+  // Never accept the development fallback secret on a live site
+  if (process.env.NODE_ENV === "production" && (process.env.AUTH_SECRET ?? "").length < 32) return false;
   try {
     const { payload } = await jwtVerify(token, secret());
     return payload.kind === kind;

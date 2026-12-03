@@ -1,11 +1,12 @@
 "use server";
 
+import { isLocalPath } from "@/lib/utils";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { createSession, destroySession, requireCustomer } from "@/lib/auth";
-import { limit } from "@/lib/rate-limit";
+import { limit, limitAccount } from "@/lib/rate-limit";
 import { generateOtp, generateToken, passwordError, sha256, safeEqualHex } from "@/lib/security";
 import { emailSchema, fd, firstError, loginSchema, otpSchema, profileSchema, registerSchema, resetSchema } from "@/lib/validation";
 import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
@@ -21,7 +22,7 @@ const getDummyHash = () => (dummyHash ??= bcrypt.hashSync("not-a-real-password",
 
 function safeNext(next: unknown) {
   const n = String(next || "");
-  return n.startsWith("/") && !n.startsWith("//") ? n : "/account";
+  return isLocalPath(n) ? n : "/account";
 }
 
 /* ---------- Register → email OTP ---------- */
@@ -78,12 +79,11 @@ export async function verifyOtp(_: AuthState, f: FormData): Promise<AuthState> {
 
   if (!safeEqualHex(user.otpHash, sha256(code))) {
     // Per-account cap so the 6-digit code can't be brute-forced from many IPs
-    const attempts = user.otpAttempts + 1;
+    const { otpAttempts: attempts } = await db.user.update({ where: { id: user.id }, data: { otpAttempts: { increment: 1 } } });
     if (attempts >= MAX_OTP_ATTEMPTS) {
       await db.user.update({ where: { id: user.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
       return { error: "Too many wrong codes. Please request a new code." };
     }
-    await db.user.update({ where: { id: user.id }, data: { otpAttempts: attempts } });
     return { error: `That code isn't right. ${MAX_OTP_ATTEMPTS - attempts} attempts left.` };
   }
 
@@ -116,7 +116,7 @@ export async function login(_: AuthState, f: FormData): Promise<AuthState> {
   const parsed = loginSchema.safeParse(fd(f));
   if (!parsed.success) return { error: firstError(parsed.error) };
   const { email, password } = parsed.data;
-  const limited = (await limit("login")) || (await limit("login", email));
+  const limited = (await limit("login")) || (await limit("login", email)) || (await limitAccount(email));
   if (limited) return { error: limited };
 
   const user = await db.user.findUnique({ where: { email } });

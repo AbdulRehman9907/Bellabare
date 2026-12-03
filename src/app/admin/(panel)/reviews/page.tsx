@@ -21,7 +21,7 @@ export default async function ReviewsPage({ searchParams }: { searchParams: Prom
   const tabs = [{ k: undefined, l: "All" }, { k: "low", l: "3★ and below" }, { k: "hidden", l: `Hidden (${hidden})` }];
   return (
     <>
-      <PageHeader title="Reviews" description={`${total} reviews, average ${(avg._avg.rating ?? 0).toFixed(1)}★. Hidden reviews don't count towards ratings.`} />
+      <PageHeader title="Reviews" description={`${total} reviews, average ${(avg._avg.rating ?? 0).toFixed(1)}★. New reviews stay hidden until you show them.`} />
       <Card className="overflow-hidden">
         <div className="flex gap-1 border-b border-line p-4">
           {tabs.map((t) => (

@@ -7,11 +7,12 @@ import { db } from "@/lib/db";
 import { createSession, destroySession, requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { assignableRoles, can, isStaffRole } from "@/lib/permissions";
-import { limit } from "@/lib/rate-limit";
-import { passwordError } from "@/lib/security";
+import { limit, limitAccount } from "@/lib/rate-limit";
+import { generateOtp, passwordError, safeEqualHex, sha256 } from "@/lib/security";
+import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
-import { ORDER_STATUSES, slugify } from "@/lib/utils";
-import { sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
+import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { trackToken } from "@/lib/order-access";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
@@ -24,19 +25,22 @@ const int = (f: FormData, k: string) => {
 
 /* ---------------- Auth ---------------- */
 
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
+
 export async function login(_: FormState, f: FormData): Promise<FormState> {
   const email = str(f, "email").toLowerCase();
-  const limited = (await limit("login")) || (await limit("login", `admin:${email}`));
+  const limited = (await limit("login")) || (await limit("login", `admin:${email}`)) || (await limitAccount(`admin:${email}`));
   if (limited) return { error: limited };
   const user = await db.user.findUnique({ where: { email } });
-  const ok = user ? await bcrypt.compare(str(f, "password"), user.password) : false;
+  // Always compare, so response time doesn't reveal which emails are staff
+  const ok = await bcrypt.compare(str(f, "password").slice(0, 128), user?.password ?? DUMMY_HASH);
   if (!user || !ok || !isStaffRole(user.role)) return { error: "Incorrect email or password." };
   if (!user.isActive) return { error: "This account has been deactivated." };
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await createSession("admin", user);
   await audit(user, "auth.login");
   const next = str(f, "next");
-  redirect(next.startsWith("/admin") && !next.startsWith("//") ? next : "/admin");
+  redirect(isLocalPath(next) && /^\/admin(?![^/?])/.test(next) ? next : "/admin");
 }
 
 export async function logout() {
@@ -121,6 +125,7 @@ export async function deleteProduct(id: string) {
 }
 
 export async function toggleProduct(id: string, field: "active" | "featured") {
+  if (field !== "active" && field !== "featured") return;
   const actor = await requireStaff("products");
   const p = await db.product.findUniqueOrThrow({ where: { id } });
   await db.product.update({ where: { id }, data: { [field]: !p[field] } });
@@ -175,6 +180,7 @@ export async function moveCategory(id: string, dir: "up" | "down"): Promise<Form
 
 /** Flips one of the category's visibility switches straight from the list. */
 export async function toggleCategory(id: string, field: "isActive" | "showInMenu"): Promise<FormState> {
+  if (field !== "isActive" && field !== "showInMenu") return { error: "Unknown setting." };
   const actor = await requireStaff("categories");
   const c = await db.category.findUnique({ where: { id }, select: { isActive: true, showInMenu: true } });
   if (!c) return { error: "That category no longer exists." };
@@ -262,12 +268,73 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
   const next = str(f, "next");
   const err = passwordError(next);
   if (err) return { error: err };
+  const limited = await limit("login", `pw:${actor.id}`);
+  if (limited) return { error: limited };
   const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
   if (!(await bcrypt.compare(current, user.password))) return { error: "Current password is incorrect." };
   const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), tokenVersion: { increment: 1 } } });
   await createSession("admin", updated);
   await audit(actor, "auth.password_change");
   return { ok: true, message: "Password updated. Other sessions were signed out." };
+}
+
+export type EmailState = { ok?: boolean; error?: string; message?: string; pending?: string } | null;
+
+// The code is hashed together with the new address, so it can't be used to switch to a different one
+const emailCodeHash = (email: string, code: string) => sha256(`staff-email:${email}:${code}`);
+
+/** Step 1 checks the password and emails a code to the new address. Step 2 checks the code and switches. */
+export async function changeEmail(prev: EmailState, f: FormData): Promise<EmailState> {
+  const actor = await requireStaff();
+  if (f.get("step") === "cancel") {
+    await db.user.update({ where: { id: actor.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
+    return null;
+  }
+  const parsed = emailSchema.safeParse(f.get("email"));
+  const pending = f.get("step") === "verify" ? prev?.pending : undefined;
+  if (!parsed.success) return { error: "Enter a valid email address.", pending };
+  const email = parsed.data;
+  const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
+
+  if (f.get("step") === "verify") {
+    const limited = await limit("verify", `email:${actor.id}`);
+    if (limited) return { error: limited, pending };
+    if (!user.otpHash || !user.otpExpiresAt || user.otpExpiresAt < new Date()) return { error: "This code has expired. Start again." };
+    if (!safeEqualHex(user.otpHash, emailCodeHash(email, str(f, "code")))) {
+      // Count first, atomically, so parallel guesses can't slip past the cap
+      const { otpAttempts } = await db.user.update({ where: { id: user.id }, data: { otpAttempts: { increment: 1 } } });
+      if (otpAttempts < 5) return { error: "That code isn't right.", pending };
+      await db.user.update({ where: { id: user.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
+      return { error: "Too many wrong codes. Start again." };
+    }
+    if (await db.user.findUnique({ where: { email } })) return { error: "That email can't be used. Choose another." };
+    const updated = await db.user.update({
+      where: { id: user.id },
+      data: { email, otpHash: null, otpExpiresAt: null, otpAttempts: 0, resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
+    });
+    await createSession("admin", updated);
+    await audit(actor, "auth.email_change", `${user.email} → ${email}`);
+    sendEmailLater({ to: user.email, ...templates.staffEmailChanged(email) });
+    revalidatePath("/admin", "layout");
+    return { ok: true, message: `Done. Sign in with ${email} from now on. Other sessions were signed out.` };
+  }
+
+  const limited = await limit("login", `email:${actor.id}`);
+  if (limited) return { error: limited };
+  if (!(await bcrypt.compare(str(f, "current"), user.password))) return { error: "Current password is incorrect." };
+  if (email === user.email) return { error: "That's already your email." };
+  if (await db.user.findUnique({ where: { email } })) return { error: "That email can't be used. Choose another." };
+  if (user.otpSentAt && Date.now() - user.otpSentAt.getTime() < 60_000) return { error: "Please wait a minute before asking for another code." };
+  const code = generateOtp();
+  await db.user.update({
+    where: { id: user.id },
+    data: { otpHash: emailCodeHash(email, code), otpExpiresAt: new Date(Date.now() + 10 * 60_000), otpAttempts: 0, otpSentAt: new Date() },
+  });
+  if (!(await sendEmail({ to: email, ...templates.staffEmailCode(code) }))) {
+    await db.user.update({ where: { id: user.id }, data: { otpHash: null, otpExpiresAt: null, otpSentAt: null } });
+    return { error: "We couldn't send the code. Your email hasn't changed." };
+  }
+  return { pending: email };
 }
 
 /** Team: Aura rules — no one creates SUPERADMINs; only SUPERADMIN creates ADMINs. */

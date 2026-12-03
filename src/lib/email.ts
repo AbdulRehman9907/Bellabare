@@ -95,6 +95,22 @@ export const templates = {
         <p style="font-size:13px;color:#71656b">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
     };
   },
+  staffEmailCode(code: string) {
+    return {
+      subject: `${code} is your Bellabare admin code`,
+      text: `Use ${code} to confirm this address for your Bellabare admin account. It expires in 10 minutes. If you didn't request this, ignore this email.`,
+      html: layout("Confirm your new admin email", `<p>Enter this code in the admin panel:</p>
+        <p style="font-size:32px;letter-spacing:8px;font-weight:600;background:#fff;border:1px solid #e0dcdb;padding:16px;text-align:center">${code}</p>
+        <p style="font-size:13px;color:#71656b">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
+    };
+  },
+  staffEmailChanged(email: string) {
+    return {
+      subject: "Your Bellabare admin email was changed",
+      text: `Your admin sign-in email is now ${email}. If this wasn't you, contact the store owner straight away.`,
+      html: layout("Your admin email was changed", `<p>Your admin sign-in email is now <strong>${esc(email)}</strong>.</p><p>If this wasn't you, contact the store owner straight away.</p>`),
+    };
+  },
   reset(name: string, url: string) {
     return {
       subject: "Reset your Bellabare password",

@@ -2,11 +2,11 @@
 
 import { useActionState, useTransition } from "react";
 import { X } from "lucide-react";
-import { addAdmin, changePassword, removeAdmin, saveSettings, type FormState } from "@/app/admin/actions";
+import { addAdmin, changeEmail, changePassword, removeAdmin, saveSettings, type FormState } from "@/app/admin/actions";
 import type { StoreSettings } from "@/lib/settings";
 
 function Msg({ state }: { state: FormState }) {
-  if (!state) return null;
+  if (!state?.error && !state?.message) return null;
   return state.error ? <p className="text-sm text-wine">{state.error}</p> : <p className="text-sm text-olive">{state.message}</p>;
 }
 
@@ -42,6 +42,36 @@ export function StoreSettingsForm({ settings }: { settings: StoreSettings }) {
       <div className="flex items-center justify-end gap-4 border-t border-line px-5 py-4">
         <Msg state={state} />
         <button disabled={pending} className="btn-dark h-10">{pending ? "Saving…" : "Save settings"}</button>
+      </div>
+    </form>
+  );
+}
+
+export function EmailForm({ current }: { current: string }) {
+  const [state, action, busy] = useActionState(changeEmail, null);
+  const pending = state?.pending;
+  return (
+    <form key={pending ?? "start"} action={action} className="rounded-lg border border-line bg-white">
+      <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Change sign-in email</h2>
+      <div className="space-y-4 p-5">
+        {pending ? (
+          <>
+            <input type="hidden" name="email" value={pending} />
+            <p className="break-words text-sm text-muted">We sent a code to <strong className="text-ink">{pending}</strong>. Your email changes once you enter it.</p>
+            <F label="6-digit code"><input name="code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} className="field" autoFocus /></F>
+            <Msg state={state} />
+            <button name="step" value="verify" disabled={busy} className="btn-dark h-10 w-full">{busy ? "Checking…" : "Confirm new email"}</button>
+            <button name="step" value="cancel" formNoValidate disabled={busy} className="w-full text-sm text-muted link-underline">Cancel</button>
+          </>
+        ) : (
+          <>
+            <p className="break-words text-sm text-muted">Current email: <span className="text-ink">{current}</span></p>
+            <F label="New email"><input name="email" type="email" required autoComplete="off" className="field" /></F>
+            <F label="Current password"><input name="current" type="password" required autoComplete="current-password" className="field" /></F>
+            <Msg state={state} />
+            <button name="step" value="send" disabled={busy} className="btn-dark h-10 w-full">{busy ? "Sending…" : "Send code"}</button>
+          </>
+        )}
       </div>
     </form>
   );

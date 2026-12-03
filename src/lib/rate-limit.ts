@@ -1,13 +1,16 @@
 import { headers } from "next/headers";
+import { db } from "./db";
+import { sha256 } from "./security";
 
 /**
- * Sliding-window rate limiter (per process). Limits mirror Aura's express-rate-limit rules.
- * For multi-instance hosting, swap the Map for Redis/Upstash with the same interface.
+ * Rate limiter. Counts live in the database because Vercel runs many separate copies of the app;
+ * the in-memory Map is only a fallback for when that query fails.
  */
 const buckets = new Map<string, number[]>();
 
 export const LIMITS = {
   login: { max: 5, windowMs: 15 * 60_000, message: "Too many sign-in attempts. Please try again in 15 minutes." },
+  account: { max: 50, windowMs: 60 * 60_000, message: "Too many sign-in attempts. Please try again later." },
   otp: { max: 3, windowMs: 15 * 60_000, message: "Too many code requests. Please wait 15 minutes." },
   verify: { max: 10, windowMs: 15 * 60_000, message: "Too many attempts. Please wait 15 minutes." },
   reset: { max: 3, windowMs: 15 * 60_000, message: "Too many password reset requests. Please wait 15 minutes." },
@@ -40,10 +43,36 @@ export function hit(key: string, max: number, windowMs: number) {
   return { ok: true, retryAfterMs: 0 };
 }
 
+/** Adds one attempt and says whether it is still allowed. One SQL statement, so parallel requests can't slip past. */
+async function hitShared(key: string, max: number, windowMs: number) {
+  const now = new Date();
+  const expires = new Date(now.getTime() + windowMs);
+  const rows = await db.$queryRaw<{ count: number }[]>`
+    INSERT INTO "RateLimit" ("key", "count", "expiresAt") VALUES (${key}, 1, ${expires})
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE WHEN "RateLimit"."expiresAt" <= ${now} THEN 1 ELSE "RateLimit"."count" + 1 END,
+      "expiresAt" = CASE WHEN "RateLimit"."expiresAt" <= ${now} THEN ${expires} ELSE "RateLimit"."expiresAt" END
+    RETURNING "count"`;
+  if (Math.random() < 0.01) await db.rateLimit.deleteMany({ where: { expiresAt: { lt: now } } });
+  return rows[0].count <= max;
+}
+
+async function check(name: LimitName, key: string): Promise<string | null> {
+  const cfg = LIMITS[name];
+  try {
+    return (await hitShared(sha256(key), cfg.max, cfg.windowMs)) ? null : cfg.message;
+  } catch (e) {
+    console.error("[rate-limit] database unavailable, using memory:", (e as Error).message);
+    return hit(key, cfg.max, cfg.windowMs).ok ? null : cfg.message;
+  }
+}
+
 /** Returns an error message when limited, otherwise null. */
 export async function limit(name: LimitName, extraKey = ""): Promise<string | null> {
-  const cfg = LIMITS[name];
-  const ip = await clientIp();
-  const res = hit(`${name}:${ip}:${extraKey}`, cfg.max, cfg.windowMs);
-  return res.ok ? null : cfg.message;
+  return check(name, `${name}:${await clientIp()}:${extraKey}`);
+}
+
+/** Same, but counted per account whatever the IP address, so guesses spread over many machines still add up. */
+export async function limitAccount(email: string): Promise<string | null> {
+  return check("account", `account:${email}`);
 }
