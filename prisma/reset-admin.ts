@@ -6,7 +6,7 @@ import { createInterface } from "readline";
 import { Writable } from "stream";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "@prisma/client";
-import { passwordError } from "../src/lib/security";
+import { staffPasswordError } from "../src/lib/security";
 
 const db = new PrismaClient();
 let hide = false;
@@ -34,7 +34,7 @@ async function main() {
   if (!user) throw new Error("That number isn't in the list. Nothing was changed.");
 
   const password = await ask("New password (it stays invisible while you type): ", true);
-  const problem = password.length < 12 ? "Use at least 12 characters." : passwordError(password);
+  const problem = staffPasswordError(password);
   if (problem) throw new Error(`${problem} Nothing was changed.`);
   if ((await ask("Type it again: ", true)) !== password) throw new Error("The two passwords don't match. Nothing was changed.");
 

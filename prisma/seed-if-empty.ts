@@ -5,6 +5,7 @@
  */
 import { execSync } from "child_process";
 import { PrismaClient } from "@prisma/client";
+import { staffPasswordError } from "../src/lib/security";
 
 const db = new PrismaClient();
 
@@ -15,10 +16,9 @@ async function main() {
     return;
   }
 
-  // Never create a live admin with the seed script's fallback password.
-  const pw = process.env.ADMIN_PASSWORD ?? "";
-  if (process.env.VERCEL && (!process.env.ADMIN_EMAIL || pw.length < 10)) {
-    throw new Error("Set ADMIN_EMAIL and an ADMIN_PASSWORD of 10+ characters in Vercel's environment variables, then redeploy.");
+  const problem = staffPasswordError(process.env.ADMIN_PASSWORD ?? "");
+  if (!process.env.ADMIN_EMAIL || problem) {
+    throw new Error(`Set ADMIN_EMAIL and a strong ADMIN_PASSWORD in Vercel's environment variables, then redeploy. ${problem ?? ""}`);
   }
 
   console.log("Empty database: loading the sample catalogue and first super admin…");

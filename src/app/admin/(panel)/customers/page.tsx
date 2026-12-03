@@ -3,17 +3,18 @@ import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
+import { param } from "@/lib/input";
 import { Card, Empty, PageHeader, StatusBadge, Td, Th } from "@/components/admin/ui";
 import { CustomerActive } from "@/components/admin/customer-active";
 
 export const metadata = { title: "Customers" };
 
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; email?: string }> }) {
+export default async function CustomersPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   await requirePage("customers");
   const sp = await searchParams;
   const settings = await getSettings();
   const tab = sp.tab === "subscribers" ? "subscribers" : "customers";
-  const q = sp.q?.trim().slice(0, 80);
+  const q = param(sp.q);
   const p = (n: number) => formatPrice(n, settings.currency);
 
   const [customers, accounts, subscribers, subCount, custCount] = await Promise.all([
@@ -38,7 +39,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     .sort((a, b) => b.spent - a.spent);
 
   // Customer history panel (Aura's CustomerHistoryModal)
-  const historyEmail = sp.email?.toLowerCase();
+  const historyEmail = param(sp.email, 160).toLowerCase();
   const history = historyEmail
     ? await db.order.findMany({ where: { email: historyEmail }, orderBy: { createdAt: "desc" }, include: { _count: { select: { items: true } } } })
     : [];

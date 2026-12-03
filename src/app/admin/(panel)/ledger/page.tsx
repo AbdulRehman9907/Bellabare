@@ -4,17 +4,20 @@ import { requirePage } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { EXPENSE_CATEGORIES, netProfit } from "@/lib/finance";
 import { cn, formatDate, formatPrice } from "@/lib/utils";
+import { param } from "@/lib/input";
 import { Card, CardHeader, Empty, PageHeader, Td, Th } from "@/components/admin/ui";
 import { AccountsPanel, ExpenseDelete, ExpenseForm } from "@/components/admin/ledger-forms";
 
 export const metadata = { title: "Ledger" };
 
-const RANGES = { "30": 30, "90": 90, "365": 365 } as const;
+const RANGES: Record<string, number> = { "30": 30, "90": 90, "365": 365 };
 
-export default async function LedgerPage({ searchParams }: { searchParams: Promise<{ range?: string; category?: string }> }) {
+export default async function LedgerPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   await requirePage("ledger");
-  const sp = await searchParams;
-  const days = RANGES[(sp.range as keyof typeof RANGES) ?? "30"] ?? 30;
+  const raw = await searchParams;
+  const range = param(raw.range);
+  const sp = { range: Object.hasOwn(RANGES, range) ? range : undefined, category: param(raw.category, 40) || undefined };
+  const days = RANGES[sp.range ?? "30"];
   const since = new Date(Date.now() - days * 86400000);
   const settings = await getSettings();
   const p = (n: number) => formatPrice(n, settings.currency);

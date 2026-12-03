@@ -60,7 +60,7 @@ export function SupportThread({ msg }: { msg: Msg }) {
             <p className="mt-1 whitespace-pre-wrap text-sm">{n.note}</p>
           </div>
         ))}
-        <form action={action} className="space-y-3 border-t border-line pt-4">
+        <form action={action} data-keep={!!state?.error} className="space-y-3 border-t border-line pt-4">
           <div className="flex gap-1" role="group" aria-label="Type of message">
             {([["reply", "Reply to customer"], ["note", "Internal note"]] as const).map(([m, label]) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`rounded-full px-3 py-1.5 text-[13px] ${mode === m ? "bg-ink text-paper" : "border border-line text-muted hover:text-ink"}`}>{label}</button>

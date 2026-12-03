@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { after } from "next/server";
+import { noLinks, removeLinks } from "./input";
 
 /**
  * Same delivery chain as Aura: Brevo HTTP API → Resend API → SMTP (nodemailer).
@@ -64,7 +65,7 @@ export async function sendEmail(m: Mail) {
     console.log(`\n[email:dev] To: ${m.to}\nSubject: ${m.subject}\n${m.text}\n`);
     return true;
   }
-  console.error("[email] No provider configured; email not sent:", m.subject);
+  console.error("[email] Not sent:", m.subject.replace(/\d{6}/, "******")); // codes stay out of the logs
   return false;
 }
 
@@ -98,18 +99,35 @@ export const templates = {
       html: layout(`Welcome, ${name}`, `<p>Your account is ready. You can follow your orders and check out faster from now on.</p>${button(url, "Visit the shop")}`),
     };
   },
-  newSupport(m: { name: string; subject: string; message: string; url: string }) {
+  // Sent instead of a sign-up code, so the website itself never reveals who has an account
+  accountExists(m: { staff: boolean; login: string; forgot: string }) {
+    const why = "Someone tried to create a Bellabare account with this email.";
+    const ignore = "If it wasn't you, nothing has changed and you can ignore this email.";
+    if (m.staff) {
+      const note = "It belongs to a staff account, which can't be used for shopping. Please sign up with a different email.";
+      return { subject: "This email can't be used to sign up", text: `${why} ${note} ${ignore}`, html: layout("Please use another email", `<p>${why} ${note}</p><p>${ignore}</p>`) };
+    }
     return {
-      subject: `New support message from ${m.name}`,
-      text: `${m.name} wrote: ${m.subject}\n\n${m.message}\n\nReply here: ${m.url}`,
-      html: layout("New support message", `<p>From <strong>${esc(m.name)}</strong>: ${esc(m.subject)}</p>${block(m.message)}${button(m.url, "Open support inbox")}`),
+      subject: "You already have a Bellabare account",
+      text: `${why} You already have one. If it was you, sign in: ${m.login} or choose a new password: ${m.forgot}. ${ignore}`,
+      html: layout("You already have an account", `<p>${why} You already have one, so just sign in.</p>${button(m.login, "Sign in")}<p>Forgot your password? <a href="${esc(m.forgot)}" style="color:#2b1a25">Choose a new one</a>.</p><p style="font-size:13px;color:#71656b">${ignore}</p>`),
+    };
+  },
+  newSupport(m: { name: string; subject: string; message: string; url: string }) {
+    const name = noLinks(m.name);
+    return {
+      subject: `New support message from ${name}`,
+      text: `${name} wrote: ${m.subject}\n\n${m.message}\n\nReply here: ${m.url}`,
+      html: layout("New support message", `<p>From <strong>${esc(name)}</strong>: ${esc(m.subject)}</p>${block(m.message)}${button(m.url, "Open support inbox")}`),
     };
   },
   supportReply(m: { name: string; subject: string; reply: string; original: string }) {
+    // Anyone can write to support with someone else's email, so their own words go out without links
+    const original = removeLinks(m.original);
     return {
-      subject: `Re: ${m.subject}`,
-      text: `Hi ${m.name},\n\n${m.reply}\n\nYour message:\n${m.original}`,
-      html: layout("A reply from our team", `<p>Hi ${esc(m.name)},</p><p style="white-space:pre-wrap">${esc(m.reply)}</p><p style="margin-top:32px;font-size:13px;color:#71656b">Your message:</p>${block(m.original)}`),
+      subject: `Re: ${noLinks(m.subject)}`,
+      text: `Hi ${m.name},\n\n${m.reply}\n\nYour message:\n${original}`,
+      html: layout("A reply from our team", `<p>Hi ${esc(m.name)},</p><p style="white-space:pre-wrap">${esc(m.reply)}</p><p style="margin-top:32px;font-size:13px;color:#71656b">Your message:</p>${block(original)}`),
     };
   },
   lowStock(m: { items: { name: string; stock: number }[]; url: string }) {
@@ -209,7 +227,8 @@ export const templates = {
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Track your order</a></p>`),
     };
   },
-  newOrder(o: { number: number; name: string; city: string; total: string; url: string; items: { name: string; size: string; color: string; quantity: number }[] }) {
+  newOrder(m: { number: number; name: string; city: string; total: string; url: string; items: { name: string; size: string; color: string; quantity: number }[] }) {
+    const o = { ...m, name: noLinks(m.name), city: noLinks(m.city) };
     const lines = o.items.map((i) => `${i.quantity} x ${i.name}${[i.color, i.size].filter(Boolean).length ? ` (${[i.color, i.size].filter(Boolean).join(", ")})` : ""}`);
     return {
       subject: `New order BB-${o.number}: ${o.total}`,

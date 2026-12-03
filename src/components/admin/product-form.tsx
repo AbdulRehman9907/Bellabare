@@ -78,7 +78,7 @@ export function ProductForm({ initial, categories, showCost = false }: { initial
   }
 
   return (
-    <form action={action}>
+    <form action={action} data-keep={!!state?.error}>
       <input type="hidden" name="id" value={initial.id ?? ""} />
       <input type="hidden" name="images" value={JSON.stringify(images)} />
       <input type="hidden" name="colors" value={JSON.stringify(colors)} />
@@ -240,7 +240,7 @@ export function ProductForm({ initial, categories, showCost = false }: { initial
 
           <Section title="Pricing & stock">
             <Field label="Price *">
-              <input name="price" type="number" min={0} required defaultValue={initial.price} className="field" />
+              <input name="price" type="number" min={1} required defaultValue={initial.price} className="field" />
             </Field>
             <Field label="Compare-at price" hint="Original price. Set higher than price to show a sale.">
               <input name="compareAt" type="number" min={0} defaultValue={initial.compareAt} className="field" />

@@ -4,7 +4,7 @@ import { Logo } from "@/components/logo";
 export function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
     <div className="mx-auto grid max-w-[1100px] gap-10 px-4 py-12 md:grid-cols-2 md:px-8 md:py-20">
-      <div className="hidden flex-col justify-between bg-ink p-10 text-paper md:flex">
+      <div className="hidden flex-col justify-between gap-12 bg-ink p-10 text-paper md:flex">
         <Logo className="h-7 self-start" />
         <div>
           <p className="font-serif text-5xl leading-[1.02]">Your fit and your orders, kept in one place.</p>

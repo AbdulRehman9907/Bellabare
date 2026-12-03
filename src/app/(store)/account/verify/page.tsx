@@ -3,12 +3,13 @@ import { redirect } from "next/navigation";
 import { AuthShell } from "@/components/store/auth-shell";
 import { VerifyForm } from "@/components/store/auth-forms";
 import { maskEmail } from "@/lib/security";
+import { param } from "@/lib/input";
 
 export const metadata = { title: "Verify your email" };
 
-export default async function VerifyPage({ searchParams }: { searchParams: Promise<{ email?: string; next?: string; sent?: string }> }) {
+export default async function VerifyPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const sp = await searchParams;
-  const email = String(sp.email || "").toLowerCase().slice(0, 160);
+  const email = param(sp.email, 160).toLowerCase();
   if (!email.includes("@")) redirect("/account/register");
   const next = isLocalPath(sp.next) ? sp.next : "/account";
   return (

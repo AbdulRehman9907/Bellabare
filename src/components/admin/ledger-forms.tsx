@@ -28,7 +28,7 @@ export function ExpenseForm({ accounts, categories, currency }: { accounts: { id
   const [state, action, pending] = useActionState(saveExpense, null);
   const ref = useResetOnOk(state);
   return (
-    <form ref={ref} action={action} className="rounded-lg border border-line bg-white">
+    <form ref={ref} action={action} data-keep={!!state?.error} className="rounded-lg border border-line bg-white">
       <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Log an expense</h2>
       <div className="space-y-3 p-5">
         <Field label="What was it for?"><input name="title" required maxLength={120} className="field h-9" /></Field>
@@ -107,7 +107,7 @@ export function AccountsPanel({ accounts, currency }: { accounts: Acc[]; currenc
             <button onClick={close} aria-label="Close"><X size={14} /></button>
           </div>
           {panel === "new" && (
-            <form ref={aRef} action={addAcc} className="space-y-3">
+            <form ref={aRef} action={addAcc} data-keep={!!aState?.error} className="space-y-3">
               <input name="name" required placeholder="Account name" className="field h-9" />
               <select name="type" className="field h-9"><option value="BANK">Bank</option><option value="CASH">Cash</option><option value="WALLET">Mobile wallet</option></select>
               <div className="grid grid-cols-2 gap-2">
@@ -121,7 +121,7 @@ export function AccountsPanel({ accounts, currency }: { accounts: Acc[]; currenc
             </form>
           )}
           {panel === "transfer" && (
-            <form ref={tRef} action={transfer} className="space-y-3">
+            <form ref={tRef} action={transfer} data-keep={!!tState?.error} className="space-y-3">
               <select name="from" required className="field h-9" defaultValue=""><option value="" disabled>From…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} ({p(a.balance)})</option>)}</select>
               <select name="to" required className="field h-9" defaultValue=""><option value="" disabled>To…</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
               <input name="amount" type="number" min={1} required placeholder="Amount" className="field h-9" />
@@ -130,7 +130,7 @@ export function AccountsPanel({ accounts, currency }: { accounts: Acc[]; currenc
             </form>
           )}
           {typeof panel === "object" && (
-            <form ref={jRef} action={adjust} className="space-y-3">
+            <form ref={jRef} action={adjust} data-keep={!!jState?.error} className="space-y-3">
               <input type="hidden" name="id" value={panel.adjust.id} />
               <input name="amount" type="number" required placeholder="+5000 deposit or -2000 withdrawal" className="field h-9" />
               <input name="reason" required maxLength={120} placeholder="Reason (e.g. COD collected from TCS)" className="field h-9" />

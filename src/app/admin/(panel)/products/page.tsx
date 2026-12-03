@@ -6,6 +6,7 @@ import { requirePage } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
 import { cn, formatPrice, productImages } from "@/lib/utils";
+import { param } from "@/lib/input";
 import { Card, Empty, PageHeader, Td, Th } from "@/components/admin/ui";
 import { ProductRowActions, StockInput, ToggleSwitch } from "@/components/admin/product-row";
 
@@ -13,9 +14,10 @@ export const metadata = { title: "Products" };
 
 type SP = { q?: string; category?: string; filter?: string; saved?: string };
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<SP> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const me = await requirePage("products");
-  const sp = await searchParams;
+  const raw = await searchParams;
+  const sp: SP = { q: param(raw.q) || undefined, category: param(raw.category, 40) || undefined, filter: param(raw.filter, 20) || undefined, saved: raw.saved ? "1" : undefined };
   const settings = await getSettings();
   const where: Prisma.ProductWhereInput = {};
   if (sp.q) where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { sku: { contains: sp.q, mode: "insensitive" } }];

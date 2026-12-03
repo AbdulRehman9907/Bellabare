@@ -4,12 +4,14 @@ import { db } from "@/lib/db";
 import { getStorefront } from "@/lib/settings";
 import { unitPrice } from "@/lib/pricing";
 import { productImages } from "@/lib/utils";
+import { param } from "@/lib/input";
+import { limitSoft } from "@/lib/rate-limit";
 
 export type SearchHit = { id: string; slug: string; name: string; category: string; price: number; image: string };
 
 export async function searchProducts(q: string): Promise<SearchHit[]> {
-  const term = String(q || "").trim().slice(0, 60);
-  if (term.length < 2) return [];
+  const term = param(q, 60);
+  if (term.length < 2 || (await limitSoft("search"))) return [];
   const [rows, sf] = await Promise.all([
     db.product.findMany({
       where: { active: true, OR: [{ name: { contains: term, mode: "insensitive" } }, { description: { contains: term, mode: "insensitive" } }, { category: { name: { contains: term, mode: "insensitive" } } }] },

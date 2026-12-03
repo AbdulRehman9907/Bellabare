@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { adjustStock, deleteProduct, toggleProduct } from "@/app/admin/actions";
 import { cn } from "@/lib/utils";
+import { useToast } from "../toast";
 
 export function ToggleSwitch({ id, field, on }: { id: string; field: "active" | "featured"; on: boolean }) {
   const [pending, start] = useTransition();
@@ -29,6 +30,7 @@ export function ToggleSwitch({ id, field, on }: { id: string; field: "active" | 
 export function StockInput({ id, stock, low }: { id: string; stock: number; low: number }) {
   const [value, setValue] = useState(String(stock));
   const [pending, start] = useTransition();
+  const { toast } = useToast();
   const n = Number(value);
   return (
     <input
@@ -38,7 +40,13 @@ export function StockInput({ id, stock, low }: { id: string; stock: number; low:
       disabled={pending}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => {
-        if (Number(value) !== stock && value !== "") start(() => adjustStock(id, Number(value)));
+        if (Number(value) === stock || value === "") return;
+        start(async () => {
+          const res = await adjustStock(id, Number(value));
+          if (!res?.error) return;
+          toast(res.error, { tone: "error" });
+          setValue(String(stock));
+        });
       }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className={cn(

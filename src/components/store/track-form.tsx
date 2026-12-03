@@ -9,7 +9,7 @@ export function TrackForm({ currency }: { currency: string }) {
   const [state, action, pending] = useActionState(trackOrder, {});
   return (
     <div className="space-y-10">
-      <form action={action} className="grid gap-3 rounded-lg border border-line bg-white p-5 sm:grid-cols-[1fr_1.4fr_auto]">
+      <form action={action} data-keep={!!state?.error} className="grid gap-3 rounded-lg border border-line bg-white p-5 sm:grid-cols-[1fr_1.4fr_auto]">
         <label><span className="mb-1.5 block text-xs font-medium">Order number</span>
           <input name="order" required placeholder="BB-1024" className="field uppercase placeholder:normal-case" /></label>
         <label><span className="mb-1.5 block text-xs font-medium">Email or phone</span>

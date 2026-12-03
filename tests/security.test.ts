@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detectImageType, generateOtp, guestOwnsOrder, maskEmail, maskName, maskPhone, passwordError, safeEqualHex, sha256 } from "@/lib/security";
+import { detectImageType, generateOtp, guestOwnsOrder, maskEmail, maskName, maskPhone, networkOf, passwordError, safeEqualHex, sha256, staffPasswordError } from "@/lib/security";
 
 describe("password rules (Aura parity)", () => {
   it("rejects weak passwords", () => {
@@ -10,7 +10,15 @@ describe("password rules (Aura parity)", () => {
     expect(passwordError("NoSymbols123")).toMatch(/symbol/);
   });
   it("accepts strong passwords", () => {
-    expect(passwordError("Bellabare@123")).toBeNull();
+    expect(passwordError("Mango-Tree7")).toBeNull();
+    expect(staffPasswordError("Violet-Mango-72!")).toBeNull();
+  });
+  it("rejects passwords that are easy to guess", () => {
+    for (const p of ["Bellabare@123", "Password@1", "P@ssw0rd!1x", "Qwerty@12", "Abc@123456", "Aa@1111111", "Abcdef!1", "Welcome@1", "Pakistan@1"]) expect(passwordError(p), p).toMatch(/guess/);
+  });
+  it("asks staff for 12 characters", () => {
+    expect(staffPasswordError("Mango-Tree7")).toMatch(/12 characters/);
+    expect(staffPasswordError("Bellabare@12345")).toMatch(/guess/);
   });
 });
 
@@ -38,7 +46,7 @@ describe("guest order privacy", () => {
   });
   it("masks personal data", () => {
     expect(maskName("Ayesha Khan")).toBe("A**** K***");
-    expect(maskPhone("+923001234567")).toBe("+923 *** 567");
+    expect(maskPhone("+923001234567")).toBe("*** *** 567");
     expect(maskEmail("ayesha@example.com")).toBe("ay***@example.com");
   });
 });
@@ -54,5 +62,19 @@ describe("upload sniffing", () => {
   it("rejects SVG and scripts renamed as images", () => {
     expect(detectImageType(text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))).toBeNull();
     expect(detectImageType(text("<?php echo 1; ?> padding padding"))).toBeNull();
+  });
+});
+
+describe("counting visitors by connection", () => {
+  it("treats one home's block of IPv6 addresses as one", () => {
+    expect(networkOf("2001:db8:1:2:aaaa::1")).toBe(networkOf("2001:db8:1:2:bbbb:1:2:3"));
+    expect(networkOf("2001:DB8:1:2::1")).toBe(networkOf("2001:0db8:0001:0002::9"));
+    expect(networkOf("2001:db8:1:2::1")).not.toBe(networkOf("2001:db8:1:3::1"));
+    expect(networkOf("::1")).toBe(networkOf("0:0:0:0:0:0:0:1"));
+  });
+  it("leaves IPv4 alone", () => {
+    expect(networkOf("203.0.113.9")).toBe("203.0.113.9");
+    expect(networkOf("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    expect(networkOf("local")).toBe("local");
   });
 });

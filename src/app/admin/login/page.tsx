@@ -1,9 +1,10 @@
 import { LoginForm } from "./login-form";
 import { Logo } from "@/components/logo";
+import { param } from "@/lib/input";
 
 export const metadata = { title: "Admin sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const { next } = await searchParams;
   return (
     <div className="grid min-h-screen md:grid-cols-2">
@@ -20,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <Logo className="h-7 md:hidden" />
           <h1 className="mt-6 text-2xl font-medium md:mt-0">Sign in</h1>
           <p className="mt-1 text-sm text-muted">Use your admin account to continue.</p>
-          <LoginForm next={next ?? "/admin"} />
+          <LoginForm next={param(next, 300) || "/admin"} />
         </div>
       </div>
     </div>

@@ -7,13 +7,13 @@ type Policy = { title: string; sections: [string, string][] };
 
 function policies(s: StoreSettings): Record<string, Policy> {
   const fee = formatPrice(s.shippingFee, s.currency);
-  const free = formatPrice(s.freeShippingOver, s.currency);
+  const charges = !s.shippingFee ? "Delivery is free on every order." : `Delivery is ${fee} per order${s.freeShippingOver ? ` and free on orders over ${formatPrice(s.freeShippingOver, s.currency)}` : ""}.`;
   return {
     shipping: {
       title: "Delivery",
       sections: [
         ["Delivery times", `Orders are delivered in ${s.deliveryTime} across Pakistan. Remote areas may take a little longer.`],
-        ["Delivery charges", `Delivery is ${fee} per order and free on orders over ${free}.`],
+        ["Delivery charges", charges],
         ["Discreet packaging", "Every order ships in plain outer packaging. The label shows only your name and address."],
         ["Cash on delivery", "Pay in cash when your parcel arrives. We call to confirm every order before dispatch."],
         ["Tracking", "You'll receive an email with tracking details when your order ships. You can also track it anytime on our tracking page."],
@@ -53,16 +53,19 @@ function policies(s: StoreSettings): Record<string, Policy> {
   };
 }
 
+/** Own names only: every object also has hidden ones such as "constructor". */
+const find = (all: Record<string, Policy>, slug: string) => (Object.hasOwn(all, slug) ? all[slug] : undefined);
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const p = policies(await getSettings())[slug];
+  const p = find(policies(await getSettings()), slug);
   return p ? { title: p.title } : {};
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const all = policies(await getSettings());
-  const p = all[slug];
+  const p = find(all, slug);
   if (!p) notFound();
   return (
     <div className="mx-auto grid max-w-[1100px] gap-12 px-4 py-14 md:grid-cols-[200px_1fr] md:px-8">

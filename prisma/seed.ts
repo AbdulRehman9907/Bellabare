@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { staffPasswordError } from "../src/lib/security";
 
 const db = new PrismaClient();
 
@@ -87,27 +88,17 @@ function slug(s: string) {
 }
 
 async function main() {
-  console.log("Seeding Bellabare…");
-  await db.auditLog.deleteMany();
-  await db.supportMessage.deleteMany();
-  await db.review.deleteMany();
-  await db.orderItem.deleteMany();
-  await db.order.deleteMany();
-  await db.customer.deleteMany();
-  await db.product.deleteMany();
-  await db.category.deleteMany();
-  await db.coupon.deleteMany();
-  await db.expense.deleteMany();
-  await db.account.deleteMany();
-  await db.partner.deleteMany();
+  // .env may point at the live store, so this only ever fills an empty database and never deletes anything
+  const [users, products_, orders] = await Promise.all([db.user.count(), db.product.count(), db.order.count()]);
+  if (users || products_ || orders) throw new Error("This database already has data, so nothing was changed. Sample data only goes into an empty database.");
 
-  const email = (process.env.ADMIN_EMAIL || "admin@bellabare.com").toLowerCase();
-  const password = process.env.ADMIN_PASSWORD || "Bellabare@123";
-  await db.user.upsert({
-    where: { email },
-    update: { role: "SUPERADMIN", isActive: true, isVerified: true },
-    create: { email, name: "Store Owner", role: "SUPERADMIN", isVerified: true, password: await bcrypt.hash(password, 12) },
-  });
+  const email = (process.env.ADMIN_EMAIL ?? "").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD ?? "";
+  const problem = staffPasswordError(password);
+  if (!email.includes("@") || problem) throw new Error(`Set ADMIN_EMAIL and ADMIN_PASSWORD first. ${problem ?? ""}`);
+
+  console.log("Seeding Bellabare…");
+  await db.user.create({ data: { email, name: "Store Owner", role: "SUPERADMIN", isVerified: true, password: await bcrypt.hash(password, 12) } });
 
   const catIds: Record<string, string> = {};
   for (const [i, c] of categories.entries()) {

@@ -2,26 +2,22 @@ import { db } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { validTrackToken } from "@/lib/order-access";
 import { TrackForm } from "@/components/store/track-form";
-import { OrderTimeline, type TrackedOrder } from "@/components/store/order-timeline";
-import { maskEmail } from "@/lib/security";
+import { OrderTimeline } from "@/components/store/order-timeline";
+import { param } from "@/lib/input";
+import { trackedOrder, type TrackedOrder } from "@/lib/tracked-order";
 
-export const metadata = { title: "Track your order" };
+export const metadata = { title: "Track your order", robots: { index: false } };
 
-export default async function TrackPage({ searchParams }: { searchParams: Promise<{ o?: string; k?: string }> }) {
+export default async function TrackPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const sp = await searchParams;
+  const number = param(sp.o);
+  const key = param(sp.k);
   let fromLink: TrackedOrder | null = null;
 
   // Signed links from our emails show the order directly
-  if (sp.o && sp.k && /^\d{3,9}$/.test(sp.o)) {
-    const order = await db.order.findUnique({ where: { number: Number(sp.o) }, include: { items: true } });
-    if (order && validTrackToken(order.id, sp.k)) {
-      fromLink = {
-        number: order.number, status: order.status, createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(), total: order.total,
-        items: order.items.map((i) => ({ name: i.name, image: i.image, quantity: i.quantity, size: i.size, color: i.color })),
-        name: order.name, address: `${order.address}, ${order.city}`, phone: order.phone, email: maskEmail(order.email),
-        courierName: order.courierName, trackingNumber: order.trackingNumber, courierUrl: order.courierUrl, full: true,
-      };
-    }
+  if (key && /^\d{3,9}$/.test(number)) {
+    const order = await db.order.findUnique({ where: { number: Number(number) }, include: { items: true } });
+    if (order && validTrackToken(order.id, key)) fromLink = trackedOrder(order, true);
   }
   const settings = await getSettings();
 

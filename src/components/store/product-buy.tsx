@@ -14,7 +14,7 @@ type Props = {
 
 export function ProductBuy({ product, lowStock }: Props) {
   const { add } = useCart();
-  const { price, freeShippingOver } = useStoreInfo();
+  const { price, shippingFee, freeShippingOver } = useStoreInfo();
   const [color, setColor] = useState(product.colors[0]?.name ?? "");
   const [size, setSize] = useState(product.sizes.length === 1 ? product.sizes[0] : "");
   const [qty, setQty] = useState(1);
@@ -103,7 +103,7 @@ export function ProductBuy({ product, lowStock }: Props) {
       </div>
       {!soldOut && product.stock <= lowStock && <p className="mt-3 text-xs text-wine">Only {product.stock} left in stock.</p>}
       <p className="mt-4 flex items-center gap-2 text-xs text-muted">
-        <Truck size={14} strokeWidth={1.5} /> Free delivery over {price(freeShippingOver)}, cash on delivery
+        <Truck size={14} strokeWidth={1.5} /> {!shippingFee ? "Free delivery, cash on delivery" : freeShippingOver > 0 ? `Free delivery over ${price(freeShippingOver)}, cash on delivery` : "Cash on delivery"}
       </p>
 
       {/* Mobile sticky add bar (sits above the bottom nav) */}

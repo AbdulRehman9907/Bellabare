@@ -26,7 +26,7 @@ export function ShipmentForm({ id, courierName, trackingNumber, courierUrl, note
     if (state?.ok) toast(state.message ?? "Saved");
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <form action={action} className="rounded-lg border border-line bg-white print:hidden">
+    <form action={action} data-keep={!!state?.error} className="rounded-lg border border-line bg-white print:hidden">
       <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Shipping & notes</h2>
       <div className="space-y-3 p-5">
         <input type="hidden" name="id" value={id} />

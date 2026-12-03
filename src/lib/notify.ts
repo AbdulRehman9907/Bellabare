@@ -36,13 +36,16 @@ function alertOwner(build: () => Promise<Mail | null>) {
 type NewOrder = { id: string; number: number; name: string; city: string; total: string; items: { name: string; size: string; color: string; quantity: number }[] };
 
 export function alertNewOrder(order: NewOrder) {
-  alertOwner(async () => templates.newOrder({ ...order, url: `${siteUrl()}/admin/orders/${order.id}` }));
+  alertOwner(async () => {
+    if (await limitShared("orderAlertsDay", "all")) return null;
+    return templates.newOrder({ ...order, url: `${siteUrl()}/admin/orders/${order.id}` });
+  });
 }
 
 export function alertSupport(m: { name: string; subject: string; message: string }) {
   alertOwner(async () => {
     // A flood of fake messages must not use up the email allowance that sign-up codes need
-    if (await limitShared("supportAlerts", "all")) return null;
+    if ((await limitShared("supportAlerts", "all")) || (await limitShared("supportAlertsDay", "all"))) return null;
     return templates.newSupport({ ...m, url: `${siteUrl()}/admin/support` });
   });
 }
@@ -54,6 +57,7 @@ export function alertLowStock(items: { productId: string; quantity: number }[]) 
     for (const i of items) sold.set(i.productId, (sold.get(i.productId) ?? 0) + i.quantity);
     const [{ lowStockThreshold }, products] = await Promise.all([getSettings(), db.product.findMany({ where: { id: { in: [...sold.keys()] } }, select: { id: true, name: true, stock: true } })]);
     const low = products.filter((p) => p.stock <= lowStockThreshold && p.stock + (sold.get(p.id) ?? 0) > lowStockThreshold);
-    return low.length ? templates.lowStock({ items: low, url: `${siteUrl()}/admin/products` }) : null;
+    if (!low.length || (await limitShared("stockAlertsDay", "all"))) return null;
+    return templates.lowStock({ items: low, url: `${siteUrl()}/admin/products` });
   });
 }

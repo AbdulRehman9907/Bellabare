@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Check } from "lucide-react";
 import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
@@ -19,8 +19,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     getCustomer(),
     cookies(),
   ]);
-  if (!order) notFound();
-  // Only the browser that placed the order, or the signed-in owner, sees full details
+  // Only the browser that placed the order, or the signed-in owner, sees full details. Everyone else gets the same answer for any address
+  if (!order) redirect("/track");
   const [placedId, proof = ""] = (jar.get("bb_last_order")?.value ?? "").split(".");
   const allowed = (placedId === order.id && validTrackToken(order.id, proof)) || (user && (order.userId === user.id || order.email === user.email));
   if (!allowed) redirect("/track");

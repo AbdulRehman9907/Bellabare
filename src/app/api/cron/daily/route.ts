@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { sendEmail, siteUrl, templates } from "@/lib/email";
+import { firstName } from "@/lib/input";
 import { getEmailSettings } from "@/lib/notify";
 import { sha256 } from "@/lib/security";
 import { unsubscribeUrl } from "@/lib/unsubscribe";
@@ -8,6 +9,7 @@ import { unsubscribeUrl } from "@/lib/unsubscribe";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const NO_STORE = { "Cache-Control": "no-store" };
 const DAY = 86_400_000;
 const PER_RUN = 40; // leaves most of the daily email allowance for codes and orders
 
@@ -40,7 +42,7 @@ async function reviewRequests(now: number) {
     const links = new Map(o.items.flatMap((i) => (i.product?.active ? [[i.product.slug, i.product.name] as const] : [])));
     if (!claim.count || out.has(o.email.toLowerCase()) || !links.size) return false;
     const products = [...links].map(([slug, name]) => ({ name, url: `${siteUrl()}/product/${slug}#reviews` }));
-    const ok = await sendEmail({ to: o.email, ...templates.reviewRequest({ name: o.name.split(" ")[0], products, unsubscribe: unsubscribeUrl("o", o.id) }) });
+    const ok = await sendEmail({ to: o.email, ...templates.reviewRequest({ name: firstName(o.name), products, unsubscribe: unsubscribeUrl("o", o.id) }) });
     if (!ok) await db.order.update({ where: { id: o.id }, data: { reviewAskedAt: null } });
     return ok;
   });
@@ -66,7 +68,7 @@ async function bagReminders(now: number) {
   return inGroups(bags, async (b) => {
     const claim = await db.savedBag.updateMany({ where: { userId: b.userId, remindedAt: b.remindedAt }, data: { remindedAt: new Date(now) } });
     if (!claim.count || out.has(b.user.email.toLowerCase())) return false;
-    const ok = await sendEmail({ to: b.user.email, ...templates.bagReminder({ name: b.user.name.split(" ")[0], url: `${siteUrl()}/cart`, unsubscribe: unsubscribeUrl("u", b.userId) }) });
+    const ok = await sendEmail({ to: b.user.email, ...templates.bagReminder({ name: firstName(b.user.name), url: `${siteUrl()}/cart`, unsubscribe: unsubscribeUrl("u", b.userId) }) });
     if (!ok) await db.savedBag.update({ where: { userId: b.userId }, data: { remindedAt: b.remindedAt } });
     return ok;
   });
@@ -74,10 +76,12 @@ async function bagReminders(now: number) {
 
 /** Run once a day by Vercel (see vercel.json). Refuses everyone else. */
 export async function GET(req: Request) {
-  if (!allowed(req)) return new Response("Unauthorized", { status: 401 });
+  if (!allowed(req)) return new Response("Unauthorized", { status: 401, headers: NO_STORE });
   const now = Date.now();
+  const old = { expiresAt: { lt: new Date(now) } };
+  await Promise.all([db.session.deleteMany({ where: old }), db.pendingSignup.deleteMany({ where: old }), db.rateLimit.deleteMany({ where: old })]);
   const on = await getEmailSettings();
   const reviews = on.reviewRequests ? await reviewRequests(now) : 0;
   const bags = on.bagReminders ? await bagReminders(now) : 0;
-  return Response.json({ reviews, bags });
+  return Response.json({ reviews, bags }, { headers: NO_STORE });
 }

@@ -103,7 +103,7 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
         </ul>
       </div>
 
-      <form key={formKey} action={action} className="h-fit rounded-lg border border-line bg-white">
+      <form key={formKey} action={action} data-keep={!!state?.error} className="h-fit rounded-lg border border-line bg-white">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-sm font-medium">{editing ? `Edit ${editing.name}` : "New category"}</h2>
           {editing && <button type="button" onClick={() => setEditing(null)} className="text-xs text-muted hover:text-ink">Cancel</button>}

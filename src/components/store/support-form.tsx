@@ -3,8 +3,7 @@
 import { useActionState } from "react";
 import { Check } from "lucide-react";
 import { sendSupport } from "@/app/(store)/actions";
-
-const SUBJECTS = ["Order question", "Size & fit help", "Exchange or return", "Delivery", "Product question", "Something else"];
+import { SUPPORT_TOPICS } from "@/lib/support-topics";
 
 export function SupportForm({ defaults }: { defaults: { name: string; email: string; phone: string } | null }) {
   const [state, action, pending] = useActionState(sendSupport, null);
@@ -18,7 +17,7 @@ export function SupportForm({ defaults }: { defaults: { name: string; email: str
     );
   }
   return (
-    <form action={action} className="grid gap-4 rounded-lg border border-line bg-white p-6 sm:grid-cols-2 md:p-8">
+    <form action={action} data-keep={state?.ok === false} className="grid gap-4 rounded-lg border border-line bg-white p-6 sm:grid-cols-2 md:p-8">
       <p className="font-serif text-3xl sm:col-span-2">Send us a message</p>
       <label><span className="mb-1.5 block text-xs font-medium">Name *</span><input name="name" required maxLength={80} defaultValue={defaults?.name} className="field" /></label>
       <label><span className="mb-1.5 block text-xs font-medium">Email *</span><input name="email" type="email" required defaultValue={defaults?.email} className="field" /></label>
@@ -27,7 +26,7 @@ export function SupportForm({ defaults }: { defaults: { name: string; email: str
       <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-medium">Topic *</span>
         <select name="subject" required className="field" defaultValue="">
           <option value="" disabled>Choose a topic…</option>
-          {SUBJECTS.map((s) => <option key={s}>{s}</option>)}
+          {SUPPORT_TOPICS.map((s) => <option key={s}>{s}</option>)}
         </select>
       </label>
       <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-medium">Message *</span><textarea name="message" required minLength={10} maxLength={3000} rows={6} className="field" /></label>

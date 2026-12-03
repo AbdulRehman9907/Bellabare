@@ -4,11 +4,17 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
+import { cut, readDate, tidy, wholeNumber } from "@/lib/input";
 
 export type FinState = { ok?: boolean; error?: string; message?: string } | null;
-const s = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
-const amt = (f: FormData, k: string) => Math.round(Number(s(f, k)) || 0);
+const s = (f: FormData, k: string, max = 200) => cut(tidy(f.get(k)).trim(), max);
 
+const MAX = 100_000_000;
+/** A whole amount. Anything that isn't a number, or is far too large, becomes 0, which the forms refuse. */
+const amt = (f: FormData, k: string) => {
+  const v = Math.round(Number(s(f, k)));
+  return Number.isFinite(v) && Math.abs(v) <= MAX ? v : 0;
+};
 
 /* ---------- Accounts ---------- */
 
@@ -19,6 +25,7 @@ export async function saveAccount(_: FinState, f: FormData): Promise<FinState> {
   const type = s(f, "type");
   if (!name) return { error: "Account name is required." };
   if (!["CASH", "BANK", "WALLET"].includes(type)) return { error: "Choose an account type." };
+  if (!id && s(f, "balance") && wholeNumber(s(f, "balance"), MAX) === null) return { error: "Enter a valid opening balance." };
   const data = { name, type, bankName: s(f, "bankName", 60), accountNumber: s(f, "accountNumber", 40), isDefault: f.get("isDefault") === "on" };
   await db.$transaction(async (tx) => {
     if (data.isDefault) await tx.account.updateMany({ data: { isDefault: false } });
@@ -54,10 +61,12 @@ export async function transferFunds(_: FinState, f: FormData): Promise<FinState>
     await db.$transaction(async (tx) => {
       const res = await tx.account.updateMany({ where: { id: from, balance: { gte: amount } }, data: { balance: { decrement: amount } } });
       if (res.count === 0) throw new Error("FUNDS");
-      await tx.account.update({ where: { id: to }, data: { balance: { increment: amount } } });
+      const moved = await tx.account.updateMany({ where: { id: to }, data: { balance: { increment: amount } } });
+      if (moved.count === 0) throw new Error("GONE");
     });
   } catch (e) {
     if ((e as Error).message === "FUNDS") return { error: "Not enough balance in the source account." };
+    if ((e as Error).message === "GONE") return { error: "That account no longer exists." };
     throw e;
   }
   await audit(actor, "account.transfer", `${from} → ${to}`, String(amount));
@@ -68,8 +77,9 @@ export async function transferFunds(_: FinState, f: FormData): Promise<FinState>
 export async function deleteAccount(id: string): Promise<FinState> {
   const actor = await requireStaff("ledger");
   const acc = await db.account.findUniqueOrThrow({ where: { id } });
-  if (acc.balance !== 0) return { error: "Move the balance out before deleting this account." };
-  await db.account.delete({ where: { id } });
+  // Checked in the delete itself, so money added a moment ago can't disappear with the account
+  const { count } = await db.account.deleteMany({ where: { id: acc.id, balance: 0 } });
+  if (!count) return { error: "Move the balance out before deleting this account." };
   await audit(actor, "account.delete", acc.name);
   revalidatePath("/admin/ledger");
   return { ok: true };
@@ -84,7 +94,8 @@ export async function saveExpense(_: FinState, f: FormData): Promise<FinState> {
   const accountId = s(f, "accountId", 40) || null;
   if (!title) return { error: "Describe the expense." };
   if (amount <= 0) return { error: "Enter a positive amount." };
-  const date = s(f, "date") ? new Date(s(f, "date")) : new Date();
+  const date = readDate(s(f, "date"));
+  if (date === undefined) return { error: "Enter a valid date." };
   try {
     await db.$transaction(async (tx) => {
       if (accountId) {
@@ -92,7 +103,7 @@ export async function saveExpense(_: FinState, f: FormData): Promise<FinState> {
         if (res.count === 0) throw new Error("FUNDS");
       }
       await tx.expense.create({
-        data: { title, amount, category: s(f, "category", 40) || "Other", recipient: s(f, "recipient", 80), notes: s(f, "notes", 300), date, accountId, loggedBy: actor.name },
+        data: { title, amount, category: s(f, "category", 40) || "Other", recipient: s(f, "recipient", 80), notes: s(f, "notes", 300), date: date ?? new Date(), accountId, loggedBy: actor.name },
       });
     });
   } catch (e) {
@@ -143,10 +154,12 @@ export async function addInvestment(_: FinState, f: FormData): Promise<FinState>
   const actor = await requireStaff("partners");
   const partnerId = s(f, "partnerId", 40);
   const amount = amt(f, "amount");
-  if (!partnerId) return { error: "Choose a partner." };
+  if (!(await db.partner.findUnique({ where: { id: partnerId }, select: { id: true } }))) return { error: "Choose a partner." };
   if (amount === 0) return { error: "Enter an amount (negative for a withdrawal)." };
+  const date = readDate(s(f, "date"));
+  if (date === undefined) return { error: "Enter a valid date." };
   const inv = await db.investment.create({
-    data: { partnerId, amount, source: s(f, "source", 60) || "Bank Transfer", notes: s(f, "notes", 200), date: s(f, "date") ? new Date(s(f, "date")) : new Date() },
+    data: { partnerId, amount, source: s(f, "source", 60) || "Bank Transfer", notes: s(f, "notes", 200), date: date ?? new Date() },
     include: { partner: true },
   });
   await audit(actor, "partner.investment", inv.partner.name, String(amount));

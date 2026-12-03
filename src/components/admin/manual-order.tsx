@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { ArrowLeft, Minus, Plus, Search, X } from "lucide-react";
 import { createManualOrder } from "@/app/admin/ops-actions";
+import { shippingFee } from "@/lib/pricing";
 import { formatPrice } from "@/lib/utils";
 import { Field } from "./form-bits";
 
@@ -25,7 +26,7 @@ export function ManualOrderForm({ products, settings }: { products: P[]; setting
   const matches = q.trim().length > 1 ? products.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [];
   const subtotal = lines.reduce((a, l) => a + (byId[l.productId]?.price ?? 0) * l.quantity, 0);
   const d = Math.min(discount, subtotal);
-  const shipping = waive || subtotal - d >= settings.freeShippingOver ? 0 : settings.shippingFee;
+  const shipping = shippingFee(subtotal - d, settings.shippingFee, settings.freeShippingOver, waive);
 
   function addProduct(p: P) {
     setLines((ls) => [...ls, { key: `${p.id}-${Date.now()}`, productId: p.id, size: p.sizes[0] ?? "", color: p.colors[0] ?? "", quantity: 1 }]);

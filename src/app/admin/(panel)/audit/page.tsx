@@ -1,19 +1,24 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
-import { ROLE_LABEL } from "@/lib/permissions";
+import { can, ROLE_LABEL } from "@/lib/permissions";
+import { param, wholeNumber } from "@/lib/input";
 import { Card, Empty, PageHeader, Td, Th } from "@/components/admin/ui";
 
 export const metadata = { title: "Audit log" };
 
 const PAGE = 50;
 
-export default async function AuditPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
-  await requirePage("audit");
+export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
+  const me = await requirePage("audit");
   const sp = await searchParams;
-  const q = sp.q?.trim().slice(0, 60);
-  const page = Math.max(1, Number(sp.page) || 1);
-  const where = q ? { OR: [{ action: { contains: q, mode: "insensitive" as const } }, { actorName: { contains: q, mode: "insensitive" as const } }, { target: { contains: q, mode: "insensitive" as const } }] } : {};
+  const q = param(sp.q, 60);
+  const page = Math.max(1, wholeNumber(param(sp.page), 100_000) ?? 1);
+  const where = {
+    ...(q ? { OR: [{ action: { contains: q, mode: "insensitive" as const } }, { actorName: { contains: q, mode: "insensitive" as const } }, { target: { contains: q, mode: "insensitive" as const } }] } : {}),
+    // Amounts in the ledger and partner pages are only for super admins, so their log entries are too
+    ...(can(me.role, "ledger") ? {} : { NOT: ["account.", "expense.", "partner."].map((p) => ({ action: { startsWith: p } })) }),
+  };
   const [logs, total] = await Promise.all([
     db.auditLog.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE }),
     db.auditLog.count({ where }),

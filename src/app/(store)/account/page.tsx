@@ -85,7 +85,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <section className="rounded-lg border border-line bg-white p-6">
             <h2 className="font-serif text-2xl">Your details</h2>
             <p className="mb-6 mt-1 text-sm text-muted">Used to pre-fill checkout.</p>
-            <ProfileForm user={user} />
+            <ProfileForm user={{ name: user.name, email: user.email, phone: user.phone, address: user.address, city: user.city, postalCode: user.postalCode }} />
           </section>
           <section className="h-fit rounded-lg border border-line bg-white p-6">
             <h2 className="font-serif text-2xl">Password</h2>

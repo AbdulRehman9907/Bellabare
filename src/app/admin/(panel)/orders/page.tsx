@@ -4,19 +4,21 @@ import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { cn, formatDate, formatPrice, ORDER_STATUSES } from "@/lib/utils";
+import { param, wholeNumber } from "@/lib/input";
 import { Card, Empty, PageHeader, StatusBadge, Td, Th } from "@/components/admin/ui";
 import { OrderStatusSelect } from "@/components/admin/order-status";
 
 export const metadata = { title: "Orders" };
 
-export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ status?: string; q?: string }> }) {
+export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   await requirePage("orders");
-  const sp = await searchParams;
+  const raw = await searchParams;
+  const sp = { status: ORDER_STATUSES.find((s) => s === param(raw.status)), q: param(raw.q) || undefined };
   const settings = await getSettings();
   const where: Prisma.OrderWhereInput = {};
   if (sp.status) where.status = sp.status;
   if (sp.q) {
-    const n = Number(sp.q.trim().replace(/^#|^BB-?/i, ""));
+    const n = wholeNumber(sp.q.replace(/^#|^BB-?/i, ""), 999_999_999);
     where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { email: { contains: sp.q, mode: "insensitive" } }, { phone: { contains: sp.q, mode: "insensitive" } }, ...(n ? [{ number: n }] : [])];
   }
 

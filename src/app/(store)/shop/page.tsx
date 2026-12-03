@@ -7,15 +7,20 @@ import { toCard } from "@/lib/catalog";
 import { ProductCard } from "@/components/store/product-card";
 import { SortSelect } from "@/components/store/sort-select";
 import { cn } from "@/lib/utils";
+import { param } from "@/lib/input";
+import { limitSoft } from "@/lib/rate-limit";
 
 export const metadata = { title: "Shop" };
 
 type SP = { category?: string; q?: string; sort?: string; sale?: string; size?: string };
 
+const SORTS = ["price-asc", "price-desc", "featured", "rating"];
 const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "32B", "34B", "34C", "36C", "36D", "One Size"];
 
-export default async function ShopPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
+export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
+  const raw = await searchParams;
+  const known = (list: string[], v: unknown) => list.find((x) => x === param(v));
+  const sp: SP = { category: param(raw.category) || undefined, q: param(raw.q, 60) || undefined, sort: known(SORTS, raw.sort), sale: raw.sale ? "1" : undefined, size: known(SIZES, raw.size) };
   // Keyed by filters, so switching category shows the placeholder instead of the old products
   return (
     <Suspense key={JSON.stringify(sp)} fallback={<PageSkeleton />}>
@@ -35,7 +40,8 @@ async function ShopContent({ sp }: { sp: SP }) {
   const where: Prisma.ProductWhereInput = { active: true };
   if (current) where.categoryId = current.id;
   if (sp.q) where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { description: { contains: sp.q, mode: "insensitive" } }];
-  if (sp.size) where.sizes = { contains: sp.size };
+  // Saved as "XS,S,M", so "S" must not match the end of "XS"
+  if (sp.size) where.AND = { OR: [{ sizes: sp.size }, { sizes: { startsWith: `${sp.size},` } }, { sizes: { endsWith: `,${sp.size}` } }, { sizes: { contains: `,${sp.size},` } }] };
   if (sp.sale) where.compareAt = { not: null };
 
   const orderBy: Prisma.ProductOrderByWithRelationInput[] =
@@ -49,7 +55,8 @@ async function ShopContent({ sp }: { sp: SP }) {
             ? [{ rating: "desc" }, { numReviews: "desc" }]
           : [{ createdAt: "desc" }];
 
-  const products = await shopProducts(where, orderBy, !sp.q);
+  const busy = !!sp.q && (await limitSoft("search"));
+  const products = busy ? [] : await shopProducts(where, orderBy, !sp.q);
 
   const href = (patch: Partial<SP>) => {
     const next = { ...sp, ...patch };
@@ -110,8 +117,8 @@ async function ShopContent({ sp }: { sp: SP }) {
           </div>
           {products.length === 0 ? (
             <div className="rounded-lg border border-dashed border-line py-24 text-center">
-              <p className="font-serif text-3xl">No matches</p>
-              <p className="mt-2 text-sm text-muted">Try removing a filter or searching for something else.</p>
+              <p className="font-serif text-3xl">{busy ? "Just a moment" : "No matches"}</p>
+              <p className="mt-2 text-sm text-muted">{busy ? "That was a lot of searches. Please wait a minute and try again." : "Try removing a filter or searching for something else."}</p>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-x-3 gap-y-10 md:gap-x-4 lg:grid-cols-3">

@@ -36,10 +36,39 @@ model User {
   orders         Order[]
   reviews        Review[]
   savedBag       SavedBag?
+  sessions       Session[]
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   @@index([role])
+}
+
+/// One row per signed-in browser. Signing out deletes it, so a copied cookie stops working too
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String // admin | customer
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// A sign-up waiting for its emailed code. Belongs to the browser that started it, and becomes an account only once confirmed
+model PendingSignup {
+  id            String    @id // hash of a random value in that browser's cookie
+  email         String
+  name          String
+  phone         String    @default("")
+  password      String
+  codeHash      String? // empty when no code was sent, for example because the email already has an account
+  codeExpiresAt DateTime?
+  attempts      Int       @default(0)
+  expiresAt     DateTime
+
+  @@index([expiresAt])
 }
 
 model Category {

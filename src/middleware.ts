@@ -11,7 +11,7 @@ async function valid(token: string | undefined, kind: string) {
   // Never accept the development fallback secret on a live site
   if (process.env.NODE_ENV === "production" && (process.env.AUTH_SECRET ?? "").length < 32) return false;
   try {
-    const { payload } = await jwtVerify(token, secret());
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
     return payload.kind === kind;
   } catch {
     return false;

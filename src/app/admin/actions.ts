@@ -7,34 +7,40 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { db } from "@/lib/db";
-import { createSession, destroySession, requireStaff } from "@/lib/auth";
+import { createSession, destroySession, knownDevice, rememberDevice, requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { assignableRoles, can, isStaffRole } from "@/lib/permissions";
-import { limit, limitAccount } from "@/lib/rate-limit";
-import { generateOtp, generateToken, passwordError, safeEqualHex, sha256 } from "@/lib/security";
+import { can, isStaffRole } from "@/lib/permissions";
+import { limit, limitAccount, limitShared } from "@/lib/rate-limit";
+import { generateOtp, generateToken, safeEqualHex, sha256, staffPasswordError } from "@/lib/security";
 import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
 import { formatPrice, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
 import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { cut, firstName, isImageUrl, oneLine, tidy, wholeNumber } from "@/lib/input";
+import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { trackToken } from "@/lib/order-access";
 
 export type FormState = { ok?: boolean; error?: string; message?: string } | null;
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
-const int = (f: FormData, k: string) => {
-  const v = str(f, k);
-  return v === "" ? null : Math.round(Number(v));
-};
+const str = (f: FormData, k: string, max = 4000) => cut(tidy(f.get(k)).trim(), max);
+
+/** True when a number box holds something that isn't a whole number from 0 to `max`. Empty is fine. */
+const badNumber = (f: FormData, k: string, max?: number) => str(f, k) !== "" && wholeNumber(str(f, k), max) === null;
+
+/** Names in other alphabets leave nothing to build a web address from. */
+const makeSlug = (v: string, word: string) => slugify(v).replace(/^-+|-+$/g, "").slice(0, 80) || `${word}-${Math.random().toString(36).slice(2, 8)}`;
 
 /* ---------------- Auth ---------------- */
 
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
 export async function login(_: FormState, f: FormData): Promise<FormState> {
-  const email = str(f, "email").toLowerCase();
-  const limited = (await limit("login")) || (await limit("login", `admin:${email}`)) || (await limitAccount(`admin:${email}`));
+  const email = str(f, "email", 160).toLowerCase();
+  const limited = (await limit("login")) || (await limit("login", `admin:${email}`));
   if (limited) return { error: limited };
   const user = await db.user.findUnique({ where: { email } });
+  const busy = await limitAccount(`admin:${email}`, await knownDevice("admin", user));
+  if (busy) return { error: busy };
   // Always compare, so response time doesn't reveal which emails are staff
   const ok = await bcrypt.compare(str(f, "password").slice(0, 128), user?.password ?? DUMMY_HASH);
   if (!user || !ok || !isStaffRole(user.role)) return { error: "Incorrect email or password." };
@@ -67,6 +73,8 @@ export async function forgotAdminPassword(_: FormState, f: FormData): Promise<Fo
       if (!user || !user.isActive || !isStaffRole(user.role)) return;
       // One link every 2 minutes per account, however many computers ask
       if (user.resetExpiresAt && user.resetExpiresAt.getTime() - Date.now() > 28 * 60_000) return;
+      const key = `admin-reset:${user.email}`;
+      if ((await limitShared("codeMail", key)) || (await limitShared("codeMailDay", key))) return;
       const token = generateToken();
       await db.user.update({ where: { id: user.id }, data: { resetHash: staffResetHash(token), resetExpiresAt: new Date(Date.now() + 30 * 60_000) } });
       await audit(user, "auth.reset_request");
@@ -82,7 +90,7 @@ export async function resetAdminPassword(_: FormState, f: FormData): Promise<For
   const limited = await limit("verify", "admin-reset");
   if (limited) return { error: limited };
   const password = str(f, "password");
-  const problem = password.length < 12 ? "Use at least 12 characters." : passwordError(password);
+  const problem = staffPasswordError(password);
   if (problem) return { error: problem };
   const invalid = { error: "This link is invalid or has expired. Ask for a new one." };
   const token = str(f, "token");
@@ -96,6 +104,7 @@ export async function resetAdminPassword(_: FormState, f: FormData): Promise<For
     data: { password: await bcrypt.hash(password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
   });
   if (!count) return invalid;
+  await rememberDevice("admin", { id: user.id, tokenVersion: user.tokenVersion + 1 });
   await audit(user, "auth.password_reset");
   sendEmailLater({ to: user.email, ...templates.staffPasswordChanged() });
   return { ok: true, message: "Password changed. You can sign in now." };
@@ -121,25 +130,30 @@ export async function uploadImages(f: FormData): Promise<{ urls: string[]; error
 
 export async function saveProduct(_: FormState, f: FormData): Promise<FormState> {
   const actor = await requireStaff("products");
-  const id = str(f, "id");
-  const name = str(f, "name").slice(0, 120);
-  const price = int(f, "price");
-  const categoryId = str(f, "categoryId");
+  const id = str(f, "id", 40);
+  const name = str(f, "name", 120).replace(/\s+/g, " ");
+  const price = wholeNumber(str(f, "price"));
+  const categoryId = str(f, "categoryId", 40);
   if (!name) return { error: "Name is required." };
-  if (price === null || price < 0) return { error: "Enter a valid price." };
-  if (!categoryId) return { error: "Choose a category." };
+  if (!price) return { error: "Enter a price of at least 1." };
+  if (badNumber(f, "compareAt")) return { error: "Enter a valid compare-at price." };
+  if (badNumber(f, "stock", 1_000_000)) return { error: "Enter a valid stock number." };
+  if (badNumber(f, "costPrice")) return { error: "Enter a valid cost price." };
+  if (!(await db.category.findUnique({ where: { id: categoryId }, select: { id: true } }))) return { error: "Choose a category." };
+  if (id && !(await db.product.findUnique({ where: { id }, select: { id: true } }))) return { error: "That product no longer exists." };
 
-  const compareAt = int(f, "compareAt");
-  let slug = slugify(str(f, "slug") || name);
+  const compareAt = wholeNumber(str(f, "compareAt"));
+  let slug = makeSlug(str(f, "slug", 120) || name, "item");
   if (await db.product.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
 
   let images: string[] = [];
   let colors: { name: string; hex: string }[] = [];
   try {
-    images = (JSON.parse(str(f, "images") || "[]") as string[]).filter((u) => typeof u === "string" && (u.startsWith("/") || u.startsWith("https://"))).slice(0, 12);
-    colors = (JSON.parse(str(f, "colors") || "[]") as { name: string; hex: string }[])
-      .filter((c) => c?.name && /^#[0-9a-fA-F]{6}$/.test(c.hex))
-      .map((c) => ({ name: String(c.name).slice(0, 40), hex: c.hex }));
+    images = (JSON.parse(str(f, "images", 20_000) || "[]") as string[]).filter((u) => isImageUrl(u) && u.length <= 500).slice(0, 12);
+    colors = (JSON.parse(str(f, "colors", 20_000) || "[]") as { name: string; hex: string }[])
+      .map((c) => ({ name: cut(oneLine(c?.name), 40).trim(), hex: String(c?.hex) }))
+      .filter((c) => c.name && /^#[0-9a-fA-F]{6}$/.test(c.hex))
+      .slice(0, 30);
   } catch {
     return { error: "Invalid image or colour data." };
   }
@@ -147,13 +161,13 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   const data = {
     name,
     slug,
-    description: str(f, "description").slice(0, 4000),
-    details: str(f, "details").slice(0, 4000),
+    description: str(f, "description"),
+    details: str(f, "details"),
     price,
     compareAt: compareAt && compareAt > price ? compareAt : null,
-    sku: str(f, "sku").slice(0, 40),
-    stock: Math.max(0, int(f, "stock") ?? 0),
-    sizes: str(f, "sizes").split(",").map((s) => s.trim().slice(0, 20)).filter(Boolean).join(","),
+    sku: str(f, "sku", 40),
+    stock: wholeNumber(str(f, "stock")) ?? 0,
+    sizes: str(f, "sizes").split(",").map((s) => cut(oneLine(s), 20).trim()).filter(Boolean).slice(0, 30).join(","),
     colors: JSON.stringify(colors),
     images: JSON.stringify(images),
     featured: f.get("featured") === "on",
@@ -162,7 +176,7 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   };
 
   // Cost price is finance data: only super admins may set it; others leave it untouched
-  const cost = can(actor.role, "finance.view") && f.get("costPrice") !== null ? { costPrice: Math.max(0, int(f, "costPrice") ?? 0) } : {};
+  const cost = can(actor.role, "finance.view") && f.get("costPrice") !== null ? { costPrice: wholeNumber(str(f, "costPrice")) ?? 0 } : {};
   if (id) await db.product.update({ where: { id }, data: { ...data, ...cost } });
   else await db.product.create({ data: { ...data, ...cost } });
   await audit(actor, id ? "product.update" : "product.create", name);
@@ -186,27 +200,33 @@ export async function toggleProduct(id: string, field: "active" | "featured") {
   revalidatePath("/", "layout");
 }
 
-export async function adjustStock(id: string, stock: number) {
+export async function adjustStock(id: string, stock: number): Promise<FormState> {
   const actor = await requireStaff("products");
-  const p = await db.product.update({ where: { id }, data: { stock: Math.max(0, Math.round(stock)) } });
+  const amount = wholeNumber(stock, 1_000_000);
+  if (amount === null) return { error: "Enter a valid stock number." };
+  const p = await db.product.update({ where: { id }, data: { stock: amount } });
   await audit(actor, "product.stock", p.name, String(p.stock));
   revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 /* ---------------- Categories ---------------- */
 
 export async function saveCategory(_: FormState, f: FormData): Promise<FormState> {
   const actor = await requireStaff("categories");
-  const id = str(f, "id");
-  const name = str(f, "name").slice(0, 80);
+  const id = str(f, "id", 40);
+  const name = str(f, "name", 80).replace(/\s+/g, " ");
   if (!name) return { error: "Name is required." };
-  const slug = slugify(str(f, "slug") || name);
+  if (id && !(await db.category.findUnique({ where: { id }, select: { id: true } }))) return { error: "That category no longer exists." };
+  const slug = makeSlug(str(f, "slug", 80) || name, "category");
   if (await db.category.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) return { error: "Another category already uses that slug." };
+  const image = str(f, "image", 500);
+  if (image && !isImageUrl(image)) return { error: "That image can't be used. Upload it again." };
   const data = {
     name,
     slug,
-    description: str(f, "description").slice(0, 300),
-    image: str(f, "image").slice(0, 500),
+    description: str(f, "description", 300),
+    image,
     isActive: f.get("isActive") === "on",
     showInMenu: f.get("showInMenu") === "on",
   };
@@ -255,34 +275,45 @@ export async function deleteCategory(id: string): Promise<FormState> {
 
 /* ---------------- Orders ---------------- */
 
-export async function updateOrderStatus(id: string, status: string) {
+export async function updateOrderStatus(id: string, status: string): Promise<{ error?: string }> {
   const actor = await requireStaff("orders");
-  if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) return;
-  const order = await db.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
-  if (order.status === status) return;
+  if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) return { error: "Unknown status." };
+  const order = await db.order.findUnique({ where: { id }, include: { items: true } });
+  if (!order) return { error: "That order no longer exists." };
+  if (order.status === status) return {};
 
-  await db.$transaction(async (tx) => {
-    // Return stock when cancelling, take it again when un-cancelling
-    const restock = status === "CANCELLED" && order.status !== "CANCELLED";
-    const destock = order.status === "CANCELLED" && status !== "CANCELLED";
-    if (restock || destock) {
+  try {
+    await db.$transaction(async (tx) => {
+      await lockOrders(tx);
+      // Only from the status just read, so two clicks at the same moment can't return the stock twice
+      const { count } = await tx.order.updateMany({
+        where: { id, status: order.status },
+        data: {
+          status,
+          deliveredAt: status === "DELIVERED" ? new Date() : null,
+          ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date(), receiptSentAt: order.receiptSentAt ?? new Date() } : {}),
+        },
+      });
+      if (!count) throw new Error("CHANGED");
+      // Return stock when cancelling, take it again when un-cancelling
+      const restock = status === "CANCELLED";
+      if (!restock && order.status !== "CANCELLED") return;
       for (const it of order.items) {
         if (!it.productId) continue;
-        await tx.product.updateMany({ where: { id: it.productId }, data: { stock: restock ? { increment: it.quantity } : { decrement: it.quantity } } });
+        const where = restock ? { id: it.productId } : { id: it.productId, stock: { gte: it.quantity } };
+        const taken = await tx.product.updateMany({ where, data: { stock: restock ? { increment: it.quantity } : { decrement: it.quantity } } });
+        if (!restock && !taken.count) throw new Error(`STOCK:${it.name}`);
       }
       if (order.couponCode) {
-        await tx.coupon.updateMany({ where: { code: order.couponCode }, data: { usedCount: restock ? { decrement: 1 } : { increment: 1 } } });
+        await tx.coupon.updateMany({ where: restock ? { code: order.couponCode, usedCount: { gt: 0 } } : { code: order.couponCode }, data: { usedCount: restock ? { decrement: 1 } : { increment: 1 } } });
       }
-    }
-    await tx.order.update({
-      where: { id },
-      data: {
-        status,
-        deliveredAt: status === "DELIVERED" ? new Date() : null,
-        ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date(), receiptSentAt: order.receiptSentAt ?? new Date() } : {}),
-      },
-    });
-  });
+    }, ORDER_TX);
+  } catch (e) {
+    const msg = (e as Error).message;
+    if (msg === "CHANGED") return { error: "This order just changed. Reload the page." };
+    if (msg.startsWith("STOCK:")) return { error: `Not enough stock to reopen this order: ${msg.slice(6)}.` };
+    throw e;
+  }
   await audit(actor, "order.status", `BB-${order.number}`, `${order.status} → ${status}`);
   if (["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(status)) {
     // Cash is collected on delivery, so this email doubles as the receipt
@@ -290,12 +321,13 @@ export async function updateOrderStatus(id: string, status: string) {
     sendEmailLater({
       to: order.email,
       ...templates.orderStatus({
-        name: order.name.split(" ")[0], number: order.number, status, paid, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
+        name: firstName(order.name), number: order.number, status, paid, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
         trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
       }),
     });
   }
   revalidatePath("/admin", "layout");
+  return {};
 }
 
 export async function deleteOrder(id: string) {
@@ -311,8 +343,16 @@ export async function deleteOrder(id: string) {
 export async function saveSettings(_: FormState, f: FormData): Promise<FormState> {
   const actor = await requireStaff("settings");
   const keys = ["storeName", "currency", "shippingFee", "freeShippingOver", "contactEmail", "contactPhone", "lowStockThreshold", "businessAddress", "returnDays", "deliveryTime"];
-  const alert = str(f, ORDER_ALERT_KEY).toLowerCase();
+  const alert = str(f, ORDER_ALERT_KEY, 200).toLowerCase();
   if (alert && !emailSchema.safeParse(alert).success) return { error: "Enter a valid email for new order alerts." };
+  if (str(f, "contactEmail") && !emailSchema.safeParse(str(f, "contactEmail")).success) return { error: "Enter a valid contact email." };
+  for (const [key, label] of [["storeName", "store name"], ["currency", "currency symbol"]]) {
+    if (f.get(key) !== null && !str(f, key)) return { error: `Enter the ${label}.` };
+  }
+  // A wrong number here changes what every customer pays
+  for (const [key, label, max] of [["shippingFee", "delivery fee", 100_000], ["freeShippingOver", "free delivery amount", 10_000_000], ["lowStockThreshold", "low stock number", 100_000], ["returnDays", "number of return days", 365]] as const) {
+    if (badNumber(f, key, max)) return { error: `Enter a valid ${label}.` };
+  }
   if (f.get(ORDER_ALERT_KEY) !== null) {
     await db.setting.upsert({ where: { key: ORDER_ALERT_KEY }, update: { value: alert }, create: { key: ORDER_ALERT_KEY, value: alert } });
   }
@@ -324,7 +364,7 @@ export async function saveSettings(_: FormState, f: FormData): Promise<FormState
   }
   for (const key of keys) {
     if (f.get(key) === null) continue;
-    const value = str(f, key).slice(0, 300);
+    const value = str(f, key, 300).replace(/\s+/g, " ");
     await db.setting.upsert({ where: { key }, update: { value }, create: { key, value } });
   }
   await audit(actor, "settings.update");
@@ -336,12 +376,12 @@ export async function changePassword(_: FormState, f: FormData): Promise<FormSta
   const actor = await requireStaff();
   const current = str(f, "current");
   const next = str(f, "next");
-  const err = passwordError(next);
+  const err = staffPasswordError(next);
   if (err) return { error: err };
-  const limited = await limit("login", `pw:${actor.id}`);
+  const limited = (await limit("login", `pw:${actor.id}`)) ?? (await limitShared("device", `pw:${actor.id}`));
   if (limited) return { error: limited };
   const user = await db.user.findUniqueOrThrow({ where: { id: actor.id } });
-  if (!(await bcrypt.compare(current, user.password))) return { error: "Current password is incorrect." };
+  if (!(await bcrypt.compare(current.slice(0, 128), user.password))) return { error: "Current password is incorrect." };
   const updated = await db.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash(next, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } } });
   await createSession("admin", updated);
   await audit(actor, "auth.password_change");
@@ -370,28 +410,26 @@ export async function changeEmail(prev: EmailState, f: FormData): Promise<EmailS
     const limited = await limit("verify", `email:${actor.id}`);
     if (limited) return { error: limited, pending };
     if (!user.otpHash || !user.otpExpiresAt || user.otpExpiresAt < new Date()) return { error: "This code has expired. Start again." };
-    if (!safeEqualHex(user.otpHash, emailCodeHash(email, str(f, "code")))) {
-      // Count first, atomically, so parallel guesses can't slip past the cap
-      const { otpAttempts } = await db.user.update({ where: { id: user.id }, data: { otpAttempts: { increment: 1 } } });
-      if (otpAttempts < 5) return { error: "That code isn't right.", pending };
-      await db.user.update({ where: { id: user.id }, data: { otpHash: null, otpExpiresAt: null, otpAttempts: 0 } });
-      return { error: "Too many wrong codes. Start again." };
-    }
+    // Counted before the code is checked, so many guesses sent at the same moment can't slip past the cap
+    const tries = await db.user.updateMany({ where: { id: user.id, otpAttempts: { lt: 5 } }, data: { otpAttempts: { increment: 1 } } });
+    if (!tries.count) return { error: "Too many wrong codes. Start again." };
+    if (!safeEqualHex(user.otpHash, emailCodeHash(email, str(f, "code", 10)))) return { error: "That code isn't right.", pending };
     if (await db.user.findUnique({ where: { email } })) return { error: "That email can't be used. Choose another." };
-    const updated = await db.user.update({
-      where: { id: user.id },
+    const moved = await db.user.updateMany({
+      where: { id: user.id, otpHash: user.otpHash },
       data: { email, otpHash: null, otpExpiresAt: null, otpAttempts: 0, resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
     });
-    await createSession("admin", updated);
+    if (!moved.count) return { error: "This code has expired. Start again." };
+    await createSession("admin", await db.user.findUniqueOrThrow({ where: { id: user.id } }));
     await audit(actor, "auth.email_change", `${user.email} → ${email}`);
     sendEmailLater({ to: user.email, ...templates.staffEmailChanged(email) });
     revalidatePath("/admin", "layout");
     return { ok: true, message: `Done. Sign in with ${email} from now on. Other sessions were signed out.` };
   }
 
-  const limited = await limit("login", `email:${actor.id}`);
+  const limited = (await limit("login", `email:${actor.id}`)) ?? (await limitShared("device", `pw:${actor.id}`));
   if (limited) return { error: limited };
-  if (!(await bcrypt.compare(str(f, "current"), user.password))) return { error: "Current password is incorrect." };
+  if (!(await bcrypt.compare(str(f, "current", 128), user.password))) return { error: "Current password is incorrect." };
   if (email === user.email) return { error: "That's already your email." };
   if (await db.user.findUnique({ where: { email } })) return { error: "That email can't be used. Choose another." };
   if (user.otpSentAt && Date.now() - user.otpSentAt.getTime() < 60_000) return { error: "Please wait a minute before asking for another code." };
@@ -405,33 +443,4 @@ export async function changeEmail(prev: EmailState, f: FormData): Promise<EmailS
     return { error: "We couldn't send the code. Your email hasn't changed." };
   }
   return { pending: email };
-}
-
-/** Team: Aura rules — no one creates SUPERADMINs; only SUPERADMIN creates ADMINs. */
-export async function addAdmin(_: FormState, f: FormData): Promise<FormState> {
-  const actor = await requireStaff("team");
-  const name = str(f, "name").slice(0, 80);
-  const email = str(f, "email").toLowerCase();
-  const password = str(f, "password");
-  const role = str(f, "role") || "EMPLOYEE";
-  if (!name || !/^\S+@\S+\.\S+$/.test(email)) return { error: "Enter a name and valid email." };
-  if (!assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't assign that role." };
-  const err = passwordError(password);
-  if (err) return { error: err };
-  if (await db.user.findUnique({ where: { email } })) return { error: "That email is already in use." };
-  await db.user.create({ data: { name, email, role, isVerified: true, createdById: actor.id, password: await bcrypt.hash(password, 12) } });
-  await audit(actor, "team.create", email, role);
-  revalidatePath("/admin/settings");
-  return { ok: true, message: `${name} can now sign in.` };
-}
-
-export async function removeAdmin(id: string) {
-  const actor = await requireStaff("team");
-  if (id === actor.id) return;
-  const target = await db.user.findUniqueOrThrow({ where: { id } });
-  if (target.role === "SUPERADMIN" || (target.role === "ADMIN" && actor.role !== "SUPERADMIN")) return;
-  // Deactivate rather than delete, and revoke sessions immediately
-  await db.user.update({ where: { id }, data: { isActive: false, tokenVersion: { increment: 1 } } });
-  await audit(actor, "team.deactivate", target.email);
-  revalidatePath("/admin/settings");
 }

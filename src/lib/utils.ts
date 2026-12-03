@@ -51,5 +51,11 @@ export function formatDate(d: Date | string) {
 
 /** True only for links inside this site. Browsers also read a slash followed by a backslash or tab as another site. */
 export function isLocalPath(v: unknown): v is string {
-  return typeof v === "string" && /^\/(?![/\\])[^\\\x00-\x1f]*$/.test(v);
+  if (typeof v !== "string" || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(v)) return false;
+  // Browsers tidy "/x/..//site" into "//site", which is another website
+  try {
+    return !new URL(v, "http://here.invalid").pathname.startsWith("//");
+  } catch {
+    return false;
+  }
 }

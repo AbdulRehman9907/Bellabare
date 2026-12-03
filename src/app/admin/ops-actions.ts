@@ -2,13 +2,12 @@
 
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { assignableRoles, canManage } from "@/lib/permissions";
-import { passwordError, PK_PHONE_RE, normalizePhone } from "@/lib/security";
+import { assignableRoles, canManage, isStaffRole } from "@/lib/permissions";
+import { staffPasswordError } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, type Storefront } from "@/lib/settings";
 import { homeText, TEXT_LINES } from "@/lib/home-text";
 import { shippingFee } from "@/lib/pricing";
@@ -18,13 +17,12 @@ import { trackToken } from "@/lib/order-access";
 import { recomputeRating } from "@/lib/ratings";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { formatPrice, isLocalPath, productImages } from "@/lib/utils";
+import { cut, firstName, isImageUrl, readDate, tidy, wholeNumber } from "@/lib/input";
+import { emailSchema, line, personName, phoneSchema, requiredLine, text } from "@/lib/validation";
 
 export type OpState = { ok?: boolean; error?: string; message?: string } | null;
-const s = (f: FormData, k: string, max = 300) => String(f.get(k) ?? "").trim().slice(0, max);
-const n = (f: FormData, k: string) => {
-  const v = s(f, k);
-  return v === "" ? 0 : Math.max(0, Math.round(Number(v)) || 0);
-};
+const s = (f: FormData, k: string, max = 300) => cut(tidy(f.get(k)).trim(), max);
+const n = (f: FormData, k: string) => wholeNumber(s(f, k)) ?? 0;
 
 /* ================= Coupons ================= */
 
@@ -38,8 +36,14 @@ export async function saveCoupon(_: OpState, f: FormData): Promise<OpState> {
   const value = n(f, "value");
   if (type === "PERCENTAGE" && (value < 1 || value > 90)) return { error: "Percentage must be between 1 and 90." };
   if (type === "FIXED" && value < 1) return { error: "Enter a discount amount." };
-  const startsAt = s(f, "startsAt") ? new Date(s(f, "startsAt")) : null;
-  const endsAt = s(f, "endsAt") ? new Date(s(f, "endsAt")) : null;
+  for (const [key, label] of [["minOrder", "minimum order"], ["maxDiscount", "maximum discount"], ["perCustomerLimit", "limit per customer"], ["usageLimit", "usage limit"]]) {
+    // A limit that can't be read must not quietly become "no limit"
+    if (s(f, key) && wholeNumber(s(f, key)) === null) return { error: `Enter a valid ${label}.` };
+  }
+  const startsAt = readDate(s(f, "startsAt"));
+  const endsAt = readDate(s(f, "endsAt"));
+  if (startsAt === undefined || endsAt === undefined) return { error: "Enter valid start and end dates." };
+  if (id && !(await db.coupon.findUnique({ where: { id }, select: { id: true } }))) return { error: "That code no longer exists." };
   if (startsAt && endsAt && endsAt <= startsAt) return { error: "End date must be after the start date." };
   if (await db.coupon.findFirst({ where: { code, NOT: id ? { id } : undefined } })) return { error: "That code already exists." };
 
@@ -82,7 +86,7 @@ export async function deleteCoupon(id: string) {
 /* ================= Storefront (homepage & essentials) ================= */
 
 const safeHref = (v: string) => (isLocalPath(v) ? v : "/shop");
-const safeImg = (v: string) => (v === "" || v.startsWith("/") || v.startsWith("https://") ? v : "");
+const safeImg = (v: string) => (isImageUrl(v) ? v : "");
 
 export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> {
   const actor = await requireStaff("storefront");
@@ -103,6 +107,8 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     if (!p) return { error: "Choose a product for the deal." };
     if (dealPrice <= 0 || dealPrice >= p.price) return { error: `Deal price must be below the normal price (${p.price}).` };
   }
+  const dealEnd = readDate(s(f, "deal_endsAt"));
+  if (dealEnd === undefined) return { error: "Enter a valid end date for the deal." };
 
   const sf: Storefront = {
     promoBar: { show: f.get("promo_show") === "on", text: s(f, "promo_text", 140), code: s(f, "promo_code", 40).toUpperCase() },
@@ -118,7 +124,7 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     },
     banners,
     showBanners: f.get("showBanners") === "on",
-    deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: s(f, "deal_endsAt") ? new Date(s(f, "deal_endsAt")).toISOString() : "", title: s(f, "deal_title", 60) },
+    deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: dealEnd?.toISOString() ?? "", title: s(f, "deal_title", 60) },
     trust: [0, 1, 2, 3].map((i) => s(f, `trust${i}`, 60)).filter(Boolean),
     dealButton: s(f, "dealButton", 30),
     text: homeText(Object.fromEntries(TEXT_LINES.map(([key, l]) => {
@@ -134,7 +140,8 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
 
 /* ================= Reviews ================= */
 
-export async function moderateReview(id: string, approved: boolean) {
+export async function moderateReview(id: string, show: boolean) {
+  const approved = show === true;
   const actor = await requireStaff("reviews");
   const r = await db.review.update({ where: { id }, data: { approved }, include: { product: { select: { slug: true, name: true } } } });
   await recomputeRating(r.productId);
@@ -181,7 +188,7 @@ export async function replySupport(_: OpState, f: FormData): Promise<OpState> {
   if (!reply) return { error: "Write a reply first." };
   const m = await db.supportMessage.findUnique({ where: { id } });
   if (!m) return { error: "That message no longer exists." };
-  if (!(await sendEmail({ to: m.email, ...templates.supportReply({ name: m.name.split(" ")[0], subject: m.subject, reply, original: m.message }) }))) {
+  if (!(await sendEmail({ to: m.email, ...templates.supportReply({ name: firstName(m.name), subject: m.subject, reply, original: m.message }) }))) {
     return { error: "The email couldn't be sent. Nothing was saved, so please try again." };
   }
   await db.supportNote.create({ data: { messageId: id, author: `${actor.name} (${actor.role.toLowerCase()})`, note: reply, isReply: true } });
@@ -203,13 +210,13 @@ export async function deleteSupport(id: string) {
 export async function createStaff(_: OpState, f: FormData): Promise<OpState> {
   const actor = await requireStaff("team");
   const name = s(f, "name", 80);
-  const email = s(f, "email", 160).toLowerCase();
+  const email = emailSchema.safeParse(f.get("email")).data;
   const role = s(f, "role");
-  const password = String(f.get("password") ?? "");
+  const password = s(f, "password", 200);
   if (!name) return { error: "Name is required." };
-  if (!z.string().email().safeParse(email).success) return { error: "Enter a valid email." };
+  if (!email) return { error: "Enter a valid email." };
   if (!assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't create that role." };
-  const err = passwordError(password);
+  const err = staffPasswordError(password);
   if (err) return { error: err };
   if (await db.user.findUnique({ where: { email } })) return { error: "That email is already registered." };
   await db.user.create({ data: { name, email, role, isVerified: true, createdById: actor.id, password: await bcrypt.hash(password, 12) } });
@@ -221,13 +228,14 @@ export async function createStaff(_: OpState, f: FormData): Promise<OpState> {
 export async function updateStaff(_: OpState, f: FormData): Promise<OpState> {
   const actor = await requireStaff("team");
   const target = await db.user.findUnique({ where: { id: s(f, "id", 40) } });
-  if (!target) return { error: "User not found." };
+  // Team members only: a customer's account must never become a staff account
+  if (!target || !isStaffRole(target.role)) return { error: "User not found." };
   if (!canManage(actor, target)) return { error: "You don't have permission to change this account." };
   const role = s(f, "role");
   if (role && !assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't assign that role." };
-  const password = String(f.get("password") ?? "");
+  const password = s(f, "password", 200);
   if (password) {
-    const err = passwordError(password);
+    const err = staffPasswordError(password);
     if (err) return { error: err };
   }
   const roleChanged = role && role !== target.role;
@@ -246,7 +254,8 @@ export async function updateStaff(_: OpState, f: FormData): Promise<OpState> {
   return { ok: true, message: "Saved." };
 }
 
-export async function setUserActive(id: string, active: boolean): Promise<OpState> {
+export async function setUserActive(id: string, on: boolean): Promise<OpState> {
+  const active = on === true;
   const actor = await requireStaff(undefined);
   const target = await db.user.findUnique({ where: { id } });
   if (!target) return { error: "User not found." };
@@ -266,7 +275,7 @@ export async function updateShipment(_: OpState, f: FormData): Promise<OpState> 
   const actor = await requireStaff("orders");
   const id = s(f, "id", 40);
   const courierUrl = s(f, "courierUrl", 300);
-  if (courierUrl && !/^https:\/\//.test(courierUrl)) return { error: "Courier link must start with https://" };
+  if (courierUrl && !/^https:\/\/[^\s"'<>\\]+$/.test(courierUrl)) return { error: "Courier link must start with https:// and have no spaces." };
   const before = await db.order.findUniqueOrThrow({ where: { id }, select: { trackingNumber: true } });
   const o = await db.order.update({
     where: { id },
@@ -279,7 +288,7 @@ export async function updateShipment(_: OpState, f: FormData): Promise<OpState> 
     sendEmailLater({
       to: o.email,
       ...templates.tracking({
-        name: o.name.split(" ")[0], number: o.number, courier: o.courierName, tracking: o.trackingNumber, courierUrl: o.courierUrl,
+        name: firstName(o.name), number: o.number, courier: o.courierName, tracking: o.trackingNumber, courierUrl: o.courierUrl,
         trackUrl: `${siteUrl()}/track?o=${o.number}&k=${trackToken(o.id)}`,
       }),
     });
@@ -306,7 +315,7 @@ export async function togglePaid(id: string): Promise<OpState> {
   sendEmailLater({
     to: o.email,
     ...templates.receipt({
-      name: o.name.split(" ")[0], number: o.number, total: formatPrice(o.total, currency), trackUrl: trackUrl(o),
+      name: firstName(o.name), number: o.number, total: formatPrice(o.total, currency), trackUrl: trackUrl(o),
       lines: [
         ...o.items.map((i) => `${i.quantity} x ${i.name}: ${formatPrice(i.price * i.quantity, currency)}`),
         ...(o.discount ? [`Discount: -${formatPrice(o.discount, currency)}`] : []),
@@ -332,21 +341,24 @@ export async function recordRefund(_: OpState, f: FormData): Promise<OpState> {
   if (!count) return { error: "This order just changed. Reload the page." };
   await audit(actor, "order.refund", `BB-${o.number}`, String(amount));
   const { currency } = await getSettings();
-  sendEmailLater({ to: o.email, ...templates.refund({ name: o.name.split(" ")[0], number: o.number, amount: formatPrice(amount, currency), trackUrl: trackUrl(o) }) });
+  sendEmailLater({ to: o.email, ...templates.refund({ name: firstName(o.name), number: o.number, amount: formatPrice(amount, currency), trackUrl: trackUrl(o) }) });
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Refund recorded. The customer is being emailed." };
 }
 
 const manualSchema = z.object({
-  name: z.string().trim().min(1, "Customer name is required.").max(80),
-  email: z.string().trim().toLowerCase().email("Enter a valid email."),
-  phone: z.string().trim().transform(normalizePhone).refine((v) => PK_PHONE_RE.test(v), "Enter a valid Pakistani mobile number."),
-  address: z.string().trim().min(1, "Address is required.").max(300),
-  city: z.string().trim().min(1, "City is required.").max(60),
-  notes: z.string().trim().max(500).default(""),
-  discount: z.number().int().min(0).default(0),
+  name: personName("Customer name", 80),
+  email: emailSchema,
+  phone: phoneSchema,
+  address: requiredLine("Address", 300),
+  city: requiredLine("City", 60),
+  notes: text(500).default(""),
+  discount: z.number().int().min(0).max(10_000_000).default(0),
   waiveShipping: z.boolean().default(false),
-  items: z.array(z.object({ productId: z.string().min(1), size: z.string().max(20).default(""), color: z.string().max(40).default(""), quantity: z.number().int().min(1).max(50) })).min(1, "Add at least one product."),
+  items: z
+    .array(z.object({ productId: z.string().min(1).max(40), size: line(20).default(""), color: line(40).default(""), quantity: z.number().int().min(1).max(50) }))
+    .min(1, "Add at least one product.")
+    .max(50, "Too many different items in one order."),
 });
 
 /** Orders taken by phone/WhatsApp/Instagram (Aura's CreateOrderModal). Prices still come from the database. */
@@ -356,9 +368,9 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check the order details." };
   const d = parsed.data;
   const products = await db.product.findMany({ where: { id: { in: d.items.map((i) => i.productId) } } });
+  if (d.items.some((it) => !products.some((p) => p.id === it.productId))) return { ok: false, message: "One of these products no longer exists. Remove it and try again." };
   const items = d.items.map((it) => {
-    const p = products.find((x) => x.id === it.productId);
-    if (!p) throw new Error("Product not found");
+    const p = products.find((x) => x.id === it.productId)!;
     return { productId: p.id, name: p.name, image: productImages(p.images)[0] ?? "", size: it.size, color: it.color, price: p.price, costPrice: p.costPrice, quantity: it.quantity };
   });
   const settings = await getSettings();
@@ -382,19 +394,15 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
         },
       });
     }, ORDER_TX);
-    await audit(actor, "order.manual_create", `BB-${order.number}`, `${items.length} items`);
-    sendEmailLater({ to: d.email, ...templates.orderPlaced({ name: d.name.split(" ")[0], number: order.number, total: formatPrice(order.total, settings.currency), trackUrl: trackUrl(order), confirmed: true }) });
+    await audit(actor, "order.manual_create", `BB-${order.number}`, [`${items.length} items`, discount && `discount ${discount}`, d.waiveShipping && "free delivery"].filter(Boolean).join(", "));
+    sendEmailLater({ to: d.email, ...templates.orderPlaced({ name: firstName(d.name), number: order.number, total: formatPrice(order.total, settings.currency), trackUrl: trackUrl(order), confirmed: true }) });
     alertLowStock(items);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };
   } catch (e) {
     const msg = (e as Error).message;
     if (msg.startsWith("STOCK:")) return { ok: false, message: `Not enough stock for ${msg.slice(6)}.` };
+    console.error("[manual-order]", e);
     return { ok: false, message: "Could not create the order." };
   }
-}
-
-export async function goToOrder(id: string) {
-  await requireStaff("orders");
-  redirect(`/admin/orders/${id}`);
 }

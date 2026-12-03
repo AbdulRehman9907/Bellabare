@@ -91,7 +91,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         {stats.map((s) => (
           <div key={s.label} className="bg-white p-5 lg:p-6">
             <p className="text-sm text-muted">{s.label}</p>
-            <p className="mt-2 whitespace-nowrap font-serif text-[28px] leading-none tabular-nums xl:text-[34px]">{s.value}</p>
+            <p className="mt-2 font-serif text-[22px] leading-tight sm:text-[28px] lg:whitespace-nowrap lg:leading-none tabular-nums xl:text-[34px]">{s.value}</p>
             <p className="mt-2 text-xs text-muted">{s.sub}</p>
           </div>
         ))}

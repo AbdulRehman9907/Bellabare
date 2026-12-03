@@ -12,7 +12,8 @@ import { couponDiscount, couponProblem, orderLabel, shippingFee, unitPrice } fro
 import { limit } from "@/lib/rate-limit";
 import { checkoutSchema, emailSchema, fd, firstError, reviewSchema, supportSchema } from "@/lib/validation";
 import { sendEmailLater, siteUrl, templates } from "@/lib/email";
-import { formatPrice, productImages } from "@/lib/utils";
+import { formatPrice, productColors, productImages, productSizes } from "@/lib/utils";
+import { firstName, oneLine, wholeNumber } from "@/lib/input";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { alertLowStock, alertNewOrder, alertSupport } from "@/lib/notify";
 import { sha256 } from "@/lib/security";
@@ -24,7 +25,7 @@ type Result = { ok: boolean; message: string } | null;
 /* ---------- Newsletter ---------- */
 
 export async function subscribe(_: Result, formData: FormData): Promise<Result> {
-  const limited = await limit("newsletter");
+  const limited = (await limit("newsletter")) ?? (await limit("newsletterDay"));
   if (limited) return { ok: false, message: limited };
   const parsed = emailSchema.safeParse(formData.get("email"));
   if (!parsed.success) return { ok: false, message: "Please enter a valid email." };
@@ -45,19 +46,19 @@ async function customerCouponUses(code: string, who: { email: string; phone?: st
 export type CouponPreview = { ok: true; code: string; discount: number; freeShipping: boolean; label: string } | { ok: false; message: string };
 
 /** Preview only — the real discount is recalculated inside placeOrder. */
-export async function checkCoupon(input: { code: string; subtotal: number; email?: string }): Promise<CouponPreview> {
+export async function checkCoupon(input: { code: string; subtotal: number }): Promise<CouponPreview> {
   const limited = await limit("coupon");
   if (limited) return { ok: false, message: limited };
-  const code = String(input.code || "").trim().toUpperCase().slice(0, 40);
+  const code = oneLine(input?.code).toUpperCase().slice(0, 40);
   if (!code) return { ok: false, message: "Enter a code." };
   const [coupon, settings] = await Promise.all([db.coupon.findUnique({ where: { code } }), getSettings()]);
   if (!coupon) return { ok: false, message: "This code isn't valid." };
-  const subtotal = Math.max(0, Math.round(Number(input.subtotal) || 0));
+  const subtotal = wholeNumber(input?.subtotal) ?? 0;
   const problem = couponProblem(coupon, subtotal, new Date(), settings.currency);
   if (problem) return { ok: false, message: problem };
+  // Only for your own account. Answering for any email typed in would tell strangers who has shopped here
   const customer = await getCustomer();
-  const email = customer?.email ?? (emailSchema.safeParse(input.email).data || "");
-  if (email && coupon.perCustomerLimit > 0 && (await customerCouponUses(code, { email, userId: customer?.id })) >= coupon.perCustomerLimit) {
+  if (customer && coupon.perCustomerLimit > 0 && (await customerCouponUses(code, { email: customer.email, userId: customer.id })) >= coupon.perCustomerLimit) {
     return { ok: false, message: "You've already used this code." };
   }
   const { discount, freeShipping } = couponDiscount(coupon, subtotal);
@@ -67,15 +68,18 @@ export async function checkCoupon(input: { code: string; subtotal: number; email
 
 /* ---------- Checkout ---------- */
 
+// Stock is held until we call to confirm, so one person can't keep adding orders that nobody has confirmed
+const MAX_WAITING = 5;
+const WAITING_DAYS = 3;
+
 export async function placeOrder(input: unknown): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
   const limited = await limit("checkout");
   if (limited) return { ok: false, message: limited };
 
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
-  const data = parsed.data;
-
   const [settings, storefront, customerUser] = await Promise.all([getSettings(), getStorefront(), getCustomer()]);
+  const data = { ...parsed.data, ...(customerUser ? { email: customerUser.email } : {}) };
   const products = await db.product.findMany({ where: { id: { in: data.items.map((i) => i.productId) }, active: true } });
 
   // Merge quantities per product so stock is validated correctly across sizes/colours
@@ -84,18 +88,26 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
   for (const [id, qty] of needed) {
     const p = products.find((x) => x.id === id);
     if (!p) return { ok: false, message: "An item in your bag is no longer available. Please remove it." };
-    if (p.stock < qty) return { ok: false, message: p.stock === 0 ? `“${p.name}” just sold out.` : `Only ${p.stock} left of “${p.name}”. Please update your bag.` };
+    if (p.stock < qty) return { ok: false, message: p.stock <= 0 ? `“${p.name}” just sold out.` : `Only ${p.stock} left of “${p.name}”. Please update your bag.` };
+  }
+  // The bag lives in the browser, so it can hold a size or colour we don't sell (any more)
+  for (const it of data.items) {
+    const p = products.find((x) => x.id === it.productId)!;
+    const sizes = productSizes(p.sizes).map(oneLine);
+    const colors = productColors(p.colors).map((c) => oneLine(c.name));
+    if ((sizes.length ? !sizes.includes(it.size) : it.size) || (colors.length ? !colors.includes(it.color) : it.color)) {
+      return { ok: false, message: `“${p.name}” isn't available in ${[it.color, it.size].filter(Boolean).join(", ") || "that option"} any more. Please remove it from your bag and choose again.` };
+    }
   }
 
   // Prices come from the database (and a live deal), never from the browser
   const items = data.items.map((it) => {
     const p = products.find((x) => x.id === it.productId)!;
-    const sizes = p.sizes.split(",").filter(Boolean);
     return {
       productId: p.id,
       name: p.name,
       image: productImages(p.images)[0] ?? "",
-      size: sizes.includes(it.size) ? it.size : sizes.length ? sizes[0] : "",
+      size: it.size,
       color: it.color,
       price: unitPrice(p, storefront.deal),
       costPrice: p.costPrice,
@@ -131,9 +143,19 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
   const shipping = shippingFee(subtotal - discount, settings.shippingFee, settings.freeShippingOver, freeShip);
   const total = subtotal - discount + shipping;
 
+  const tooMany = await limit("checkoutDay");
+  if (tooMany) return { ok: false, message: tooMany };
+
+  // Signed in: only your own orders count, so a stranger who types your email can't stop you ordering
+  const mine: Prisma.OrderWhereInput = customerUser
+    ? { userId: customerUser.id }
+    : { userId: null, OR: [{ email: data.email }, { phone: { endsWith: data.phone.slice(-10) } }] };
+
   try {
     const order = await db.$transaction(async (tx) => {
       await lockOrders(tx);
+      const waiting = await tx.order.count({ where: { AND: mine, status: "PENDING", source: "WEB", createdAt: { gt: new Date(Date.now() - WAITING_DAYS * 24 * 60 * 60_000) } } });
+      if (waiting >= MAX_WAITING) throw new Error("WAITING");
       // Atomic stock decrement: fails if another order took the last units in the meantime
       for (const [id, qty] of needed) {
         const res = await tx.product.updateMany({ where: { id, stock: { gte: qty } }, data: { stock: { decrement: qty } } });
@@ -150,7 +172,8 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
       }
       const customer = await tx.customer.upsert({
         where: { email: data.email },
-        update: { name: data.name, phone: data.phone, city: data.city },
+        // Anyone can type an email, so only its signed-in owner may change what we already have
+        update: customerUser ? { name: data.name, phone: data.phone, city: data.city } : {},
         create: { name: data.name, email: data.email, phone: data.phone, city: data.city },
       });
       const last = await tx.order.findFirst({ orderBy: { number: "desc" }, select: { number: true } });
@@ -181,7 +204,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     (await cookies()).set("bb_last_order", `${order.id}.${trackToken(order.id)}`, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24, path: "/" });
 
     const mail = templates.orderPlaced({
-      name: data.name.split(" ")[0],
+      name: firstName(data.name),
       number: order.number,
       total: formatPrice(total, settings.currency),
       trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
@@ -199,6 +222,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
     if (msg === "STOCK") return { ok: false, message: "Some items sold out while you were checking out. Please review your bag." };
     if (msg === "COUPON") return { ok: false, message: "That coupon just reached its usage limit." };
     if (msg === "COUPON_USED") return { ok: false, message: "You've already used this coupon." };
+    if (msg === "WAITING") return { ok: false, message: `You already have ${MAX_WAITING} orders waiting for our call. Please wait for it, or contact us to order more.` };
     console.error("[checkout]", e);
     return { ok: false, message: "We couldn't place your order. Please try again." };
   }
@@ -207,7 +231,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
 /* ---------- Reviews ---------- */
 
 export async function submitReview(_: Result, formData: FormData): Promise<Result> {
-  const limited = await limit("review");
+  const limited = (await limit("review")) ?? (await limit("reviewDay"));
   if (limited) return { ok: false, message: limited };
   const parsed = reviewSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
@@ -217,20 +241,24 @@ export async function submitReview(_: Result, formData: FormData): Promise<Resul
   if (!product?.active) return { ok: false, message: "Product not found." };
 
   const user = await getCustomer();
-  let verified = false;
-  if (user) {
-    if (await db.review.findFirst({ where: { productId: product.id, userId: user.id } })) {
-      return { ok: false, message: "You've already reviewed this product." };
-    }
-    verified =
-      (await db.orderItem.count({
-        where: { productId: product.id, order: { status: "DELIVERED", OR: [{ userId: user.id }, { email: user.email }] } },
-      })) > 0;
-  }
+  const verified =
+    !!user &&
+    (await db.orderItem.count({
+      where: { productId: product.id, order: { status: "DELIVERED", OR: [{ userId: user.id }, { email: user.email }] } },
+    })) > 0;
 
-  await db.review.create({
-    data: { productId: product.id, userId: user?.id ?? null, name: user ? user.name : r.name, rating: r.rating, title: r.title, comment: r.comment, verified, approved: false },
+  const saved = await db.$transaction(async (tx) => {
+    if (user) {
+      // One at a time per person and product, so sending it many times at once still saves one
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(424202, hashtext(${`${user.id}:${product.id}`}))`;
+      if (await tx.review.findFirst({ where: { productId: product.id, userId: user.id }, select: { id: true } })) return false;
+    }
+    await tx.review.create({
+      data: { productId: product.id, userId: user?.id ?? null, name: user ? user.name : r.name, rating: r.rating, title: r.title, comment: r.comment, verified, approved: false },
+    });
+    return true;
   });
+  if (!saved) return { ok: false, message: "You've already reviewed this product." };
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Thank you! Your review will appear once we've checked it." };
 }
@@ -238,7 +266,7 @@ export async function submitReview(_: Result, formData: FormData): Promise<Resul
 /* ---------- Support ---------- */
 
 export async function sendSupport(_: Result, formData: FormData): Promise<Result> {
-  const limited = await limit("support");
+  const limited = (await limit("support")) ?? (await limit("supportDay"));
   if (limited) return { ok: false, message: limited };
   const parsed = supportSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };

@@ -6,7 +6,7 @@ import { subscribe } from "@/app/(store)/actions";
 export function NewsletterForm({ button }: { button: string }) {
   const [state, action, pending] = useActionState(subscribe, null);
   return (
-    <form action={action}>
+    <form action={action} data-keep={state?.ok === false}>
       <div className="flex border-b border-current">
         <input name="email" type="email" required placeholder="Email address" className="h-11 flex-1 bg-transparent text-sm outline-none placeholder:text-current/50" />
         <button disabled={pending} className="px-2 text-sm font-medium hover:opacity-60">{pending ? "…" : button}</button>

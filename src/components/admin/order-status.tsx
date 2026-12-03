@@ -4,9 +4,11 @@ import { askConfirm } from "@/components/admin/confirm";
 import { useTransition } from "react";
 import { deleteOrder, updateOrderStatus } from "@/app/admin/actions";
 import { ORDER_STATUSES, cn } from "@/lib/utils";
+import { useToast } from "../toast";
 
 export function OrderStatusSelect({ id, status, compact }: { id: string; status: string; compact?: boolean }) {
   const [pending, start] = useTransition();
+  const { toast } = useToast();
   return (
     <select
       value={status}
@@ -14,7 +16,10 @@ export function OrderStatusSelect({ id, status, compact }: { id: string; status:
       onChange={async (e) => {
         const next = e.target.value;
         if (next === "CANCELLED" && !(await askConfirm("Cancel this order? Its items will be returned to stock.", "Cancel order"))) return;
-        start(() => updateOrderStatus(id, next));
+        start(async () => {
+          const res = await updateOrderStatus(id, next);
+          if (res?.error) toast(res.error, { tone: "error" });
+        });
       }}
       className={cn("field capitalize", compact ? "h-9 w-36 text-xs md:h-8 md:w-32" : "h-10")}
     >

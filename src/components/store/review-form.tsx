@@ -16,7 +16,7 @@ export function ReviewForm({ productId, userName }: { productId: string; userNam
   if (!open) return <button onClick={() => setOpen(true)} className="btn-light w-full">Write a review</button>;
 
   return (
-    <form action={action} className="space-y-4 rounded-lg border border-line bg-white p-5">
+    <form action={action} data-keep={state?.ok === false} className="space-y-4 rounded-lg border border-line bg-white p-5">
       <input type="hidden" name="productId" value={productId} />
       <input type="hidden" name="rating" value={rating} />
       <div>

@@ -30,6 +30,8 @@ const securityHeaders = [
 const nextConfig = {
   outputFileTracingRoot: path.resolve("."),
   poweredByHeader: false,
+  // Photos are shrunk before upload, so the resizing service isn't needed and strangers can't use up its monthly allowance
+  images: { unoptimized: true },
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   async headers() {
     return [

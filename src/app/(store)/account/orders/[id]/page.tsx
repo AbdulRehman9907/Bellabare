@@ -6,6 +6,7 @@ import { requireCustomer } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { formatPrice } from "@/lib/utils";
 import { OrderTimeline } from "@/components/store/order-timeline";
+import { trackedOrder } from "@/lib/tracked-order";
 
 export const metadata = { title: "Order details" };
 
@@ -23,12 +24,7 @@ export default async function AccountOrder({ params }: { params: Promise<{ id: s
       <div className="mt-6">
         <OrderTimeline
           currency={settings.currency}
-          order={{
-            number: order.number, status: order.status, createdAt: order.createdAt.toISOString(), updatedAt: order.updatedAt.toISOString(), total: order.total,
-            items: order.items.map((i) => ({ name: i.name, image: i.image, quantity: i.quantity, size: i.size, color: i.color })),
-            name: order.name, address: `${order.address}, ${order.city}`, phone: order.phone, email: order.email,
-            courierName: order.courierName, trackingNumber: order.trackingNumber, courierUrl: order.courierUrl, full: true,
-          }}
+          order={trackedOrder(order, true)}
         />
       </div>
       <dl className="mt-4 space-y-2 rounded-lg border border-line bg-white p-6 text-sm">

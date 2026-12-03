@@ -9,7 +9,18 @@ export function passwordError(password: string): string | null {
   if (!/[a-z]/.test(password)) return "Password needs a lowercase letter.";
   if (!/\d/.test(password)) return "Password needs a number.";
   if (!/[^A-Za-z0-9]/.test(password)) return "Password needs a symbol (e.g. ! @ #).";
+  // These pass every rule above and are the first ones attackers try. "P@ssw0rd" counts as "password".
+  const plain = password.toLowerCase().replace(/[@4]/g, "a").replace(/0/g, "o").replace(/[$5]/g, "s").replace(/3/g, "e");
+  if (EASY_WORDS.test(plain) || /12345|98765|(.)\1{4}/.test(password)) return "That password is too easy to guess. Avoid common words and patterns like 12345.";
   return null;
+}
+
+const EASY_WORDS = /password|qwert|asdfg|zxcvb|abcd|bellabare|welcome|pakistan|letmein|iloveyou|admin/;
+
+/** Staff accounts can reach customer details, so they need longer passwords. */
+export function staffPasswordError(password: string): string | null {
+  if (typeof password !== "string" || password.length < 12) return "Use at least 12 characters.";
+  return passwordError(password);
 }
 
 /* ---------- One-time codes & tokens (stored hashed, compared in constant time) ---------- */
@@ -53,7 +64,7 @@ export function maskName(name: string) {
 export function maskPhone(phone: string) {
   const p = phone.trim();
   if (p.length <= 4) return "****";
-  return `${p.slice(0, 4)} *** ${p.slice(-3)}`;
+  return `*** *** ${p.slice(-3)}`;
 }
 
 export function maskEmail(email: string) {
@@ -85,10 +96,16 @@ export function detectImageType(buf: Uint8Array): "jpg" | "png" | "webp" | "gif"
   return null;
 }
 
-/** Strip characters used for header / log injection and trim to a max length. */
-export function clean(value: unknown, max = 500) {
-  return String(value ?? "")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-    .trim()
-    .slice(0, max);
+/* ---------- Counting visitors ---------- */
+
+/** One home connection owns a whole block of IPv6 addresses, so the block counts as one visitor. */
+export function networkOf(ip: string) {
+  const v4 = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (v4) return v4[1];
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("%")[0].split("::");
+  const a = head ? head.split(":") : [];
+  const b = tail ? tail.split(":") : [];
+  const all = tail === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  return `${all.slice(0, 4).map((x) => x.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }

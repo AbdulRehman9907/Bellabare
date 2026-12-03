@@ -57,7 +57,7 @@ function Msg({ state }: { state: AuthState }) {
 export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(login, null);
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} data-keep={!!state?.error} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <Msg state={state} />
       <Field label="Email"><input name="email" type="email" required autoComplete="email" className="field" /></Field>
@@ -72,7 +72,7 @@ export function LoginForm({ next }: { next: string }) {
 export function RegisterForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(register, null);
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} data-keep={!!state?.error} className="space-y-4">
       <input type="hidden" name="next" value={next} />
       <Msg state={state} />
       <Field label="Full name"><input name="name" required maxLength={80} autoComplete="name" className="field" /></Field>
@@ -112,7 +112,7 @@ export function VerifyForm({ email, next, recent }: { email: string; next: strin
 export function ForgotForm() {
   const [state, action, pending] = useActionState(forgotPassword, null);
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} data-keep={!!state?.error} className="space-y-4">
       <Msg state={state} />
       <Field label="Email"><input name="email" type="email" required autoComplete="email" className="field" /></Field>
       <button disabled={pending} className="btn-dark w-full">{pending ? "Sending…" : "Send reset link"}</button>
@@ -135,7 +135,7 @@ export function ResetForm({ token }: { token: string }) {
 export function ProfileForm({ user }: { user: { name: string; email: string; phone: string; address: string; city: string; postalCode: string } }) {
   const [state, action, pending] = useActionState(updateProfile, null);
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form action={action} data-keep={!!state?.error} className="grid gap-4 sm:grid-cols-2">
       <div className="sm:col-span-2"><Msg state={state} /></div>
       <Field label="Full name"><input name="name" required maxLength={80} defaultValue={user.name} className="field" /></Field>
       <Field label="Email"><input value={user.email} readOnly className="field bg-sand/40 text-muted" /></Field>

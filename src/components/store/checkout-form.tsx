@@ -7,6 +7,7 @@ import { Lock, Tag, X } from "lucide-react";
 import { useCart } from "./cart";
 import { useStoreInfo } from "./store-context";
 import { checkCoupon, placeOrder } from "@/app/(store)/actions";
+import { shippingFee as deliveryFee } from "@/lib/pricing";
 
 type User = { name: string; email: string; phone: string; address: string; city: string; postalCode: string } | null;
 type Applied = { code: string; discount: number; freeShipping: boolean; label: string } | null;
@@ -23,13 +24,12 @@ export function CheckoutForm({ user }: { user: User }) {
   const [coupon, setCoupon] = useState<Applied>(null);
   const [couponMsg, setCouponMsg] = useState("");
   const [checking, startCheck] = useTransition();
-  const [email, setEmail] = useState(user?.email ?? "");
   const router = useRouter();
 
   // Preview only — the server recalculates every number when the order is placed
   const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
   const afterDiscount = subtotal - discount;
-  const shipping = coupon?.freeShipping || afterDiscount >= freeShippingOver ? 0 : shippingFee;
+  const shipping = deliveryFee(afterDiscount, shippingFee, freeShippingOver, coupon?.freeShipping);
   const total = afterDiscount + shipping;
 
   if (!ready) return <div className="min-h-[50vh]" />;
@@ -46,7 +46,7 @@ export function CheckoutForm({ user }: { user: User }) {
   function applyCoupon() {
     setCouponMsg("");
     startCheck(async () => {
-      const res = await checkCoupon({ code: couponInput, subtotal, email });
+      const res = await checkCoupon({ code: couponInput, subtotal });
       if (res.ok) {
         setCoupon(res);
         setCouponInput("");
@@ -102,7 +102,7 @@ export function CheckoutForm({ user }: { user: User }) {
               <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-medium">Full name *</span>
                 <input name="name" required maxLength={80} autoComplete="name" defaultValue={user?.name} className="field" /></label>
               <label><span className="mb-1.5 block text-xs font-medium">Email *</span>
-                <input name="email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={!!user} className="field read-only:bg-sand/40" /></label>
+                <input name="email" type="email" required autoComplete="email" defaultValue={user?.email} readOnly={!!user} className="field read-only:bg-sand/40" /></label>
               <label><span className="mb-1.5 block text-xs font-medium">Mobile number *</span>
                 <input name="phone" required inputMode="tel" autoComplete="tel" placeholder="03XX XXXXXXX" pattern="^(\+92|0)3[0-9 \-]{9,12}$" title="Pakistani mobile number, e.g. 03001234567" defaultValue={user?.phone} className="field" /></label>
             </div>

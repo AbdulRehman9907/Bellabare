@@ -1,12 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { formatDate, formatPrice } from "@/lib/utils";
-
-export type TrackedOrder = {
-  number: number; status: string; createdAt: string; updatedAt: string; total: number;
-  items: { name: string; image: string; quantity: number; size: string; color: string }[];
-  name: string; address: string; phone: string; email: string;
-  courierName: string; trackingNumber: string; courierUrl: string; full: boolean;
-};
+import type { TrackedOrder } from "@/lib/tracked-order";
 
 const STEPS = [
   { key: "PENDING", label: "Order placed", desc: "We've received your order." },
@@ -59,6 +53,7 @@ export function OrderTimeline({ order, currency }: { order: TrackedOrder; curren
       <div className="grid gap-6 border-t border-line p-6 text-sm sm:grid-cols-2">
         <div>
           <p className="label mb-2 text-muted">Items</p>
+          {!order.full && <p>{order.itemCount} {order.itemCount === 1 ? "item" : "items"}</p>}
           <ul className="space-y-2">
             {order.items.map((i, idx) => (
               <li key={idx} className="flex items-center gap-3">
@@ -72,9 +67,9 @@ export function OrderTimeline({ order, currency }: { order: TrackedOrder; curren
         <div>
           <p className="label mb-2 text-muted">Delivery</p>
           <p>{order.name}</p>
-          <p className="text-muted">{order.address}</p>
+          {order.address && <p className="text-muted">{order.address}</p>}
           <p className="text-muted">{order.phone}</p>
-          {!order.full && <p className="mt-3 text-xs text-muted">Some details are hidden. Track with your email address to see the full address.</p>}
+          {!order.full && <p className="mt-3 text-xs text-muted">Some details are hidden for your privacy. Use the link in your order email to see everything.</p>}
         </div>
       </div>
     </div>

@@ -9,7 +9,7 @@ Features and security rules are modelled on the Aura Store project, rebuilt for 
 
 ```bash
 npm install
-cp .env.example .env      # then set DATABASE_URL(_UNPOOLED), AUTH_SECRET and ADMIN_PASSWORD
+cp .env.example .env      # then set DATABASE_URL(_UNPOOLED), AUTH_SECRET, ADMIN_EMAIL and ADMIN_PASSWORD
 npm run setup             # creates the tables and loads sample data
 npm run dev               # http://localhost:3000
 ```
@@ -18,7 +18,7 @@ npm run dev               # http://localhost:3000
 - Admin: http://localhost:3000/admin — sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env` (a **super admin**).
 - With no email provider configured, emails (sign-up codes, reset links, order updates) are printed in the dev server console.
 
-Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (**wipes** products, orders, coupons and ledger, then reloads samples — never run on live data).
+Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (loads sample data, only into an empty database).
 
 ## Deploying to Vercel
 
@@ -36,7 +36,7 @@ Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (**w
 - Product pages with reviews (star breakdown, “Verified buyer” badge), size guide, delivery info, structured data for Google
 - Checkout: cash on delivery, discount codes, saved details for signed-in customers
 - Customer accounts: sign-up with 6-digit email code, sign-in, forgot/reset password, profile & saved address, order history
-- Order tracking (`/track`) with order number + email or phone; signed tracking links in emails
+- Order tracking (`/track`) with order number + email or phone (progress only); signed tracking links in emails show everything
 - Support form with FAQ, policy pages (delivery, returns, privacy, terms)
 
 ## Admin panel
@@ -68,15 +68,17 @@ Super admins can't be created or edited from the panel, and nobody can raise the
 
 ## Security
 
-- **Sessions:** signed HTTP-only cookies (staff 12h, customers 30d). Every request re-checks the database, so deactivating someone or changing their role/password signs them out immediately.
+- **Sessions:** signed HTTP-only cookies (staff 12h, customers 30d), each with its own row in the database. Signing out deletes the row, so a copied cookie stops working. Every request re-checks the database, so deactivating someone or changing their role/password signs them out immediately.
 - **Server actions:** every admin action re-checks the role on the server and writes to the audit log. Next.js also rejects cross-site action calls.
-- **Passwords:** bcrypt (cost 12). Must have 8+ characters with upper, lower, number and symbol.
-- **Codes & reset links:** one-time codes and reset tokens are stored hashed. Codes expire in 10 minutes with 5 attempts; links expire in 30 minutes.
-- **Account privacy:** sign-up, sign-in and forgot-password never reveal whether an email is registered, and response times are equalised.
-- **Rate limits** per IP on sign-in, codes, password reset, coupons, reviews, support, tracking, checkout, uploads and newsletter. These are in-memory; use Redis if you run more than one server.
-- **Checkout integrity:** prices, deals, discounts and delivery are recalculated on the server. Stock and coupon usage are taken atomically, so the last item can't be sold twice. Cost prices never reach the browser.
+- **Passwords:** bcrypt (cost 12). Customers: 8+ characters with upper, lower, number and symbol; staff: 12+. Easy ones such as "P@ssw0rd1" are refused.
+- **Codes & reset links:** one-time codes and reset tokens are stored hashed and work once. Codes expire in 10 minutes with 5 attempts; links expire in 30 minutes.
+- **Sign-up** is kept apart from real accounts and tied to the browser that started it (`PendingSignup`), so nobody can set the password on someone else's sign-up.
+- **Account privacy:** sign-up, sign-in and forgot-password never reveal whether an email is registered, and response times are equalised. Someone who already has an account gets an email saying so instead of a code.
+- **Rate limits** are counted in the database: per connection, per account and per email address, with daily caps on emails. A device that has signed in before has its own count, so a stranger can't lock the owner out.
+- **Checkout integrity:** prices, deals, discounts and delivery are recalculated on the server. Stock and coupon usage are taken atomically, so the last item can't be sold twice. Cost prices never reach the browser. Up to 30 pieces per order and 5 unconfirmed orders per person.
 - **Coupon abuse:** per-customer limits match by account, email and phone; cancelling an order returns the use.
-- **Guest tracking:** needs the order number plus the email or phone used. Tracking by phone shows a masked address. The "not found" message is identical either way, so order numbers can't be probed.
+- **Guest tracking:** needs the order number plus the email or phone used, and shows progress only, with the name and phone masked. Items and address need the signed link from the order email, or signing in. The "not found" message is identical either way, so order numbers can't be probed.
+- **Emails:** names and messages typed by strangers lose their links before they reach anyone's inbox.
 - **Uploads:** checked by the file's actual bytes (JPG/PNG/WebP/GIF/AVIF only — never SVG), 5 MB max, stored under random names.
 - **Headers:** Content-Security-Policy, X-Frame-Options DENY, nosniff, strict referrer, permissions policy, HSTS in production. Admin and account pages are `no-store` and `noindex`.
 - **Input validation:** Zod schemas on every public input, and Pakistani mobile numbers are validated.
@@ -87,6 +89,4 @@ Super admins can't be created or edited from the panel, and nobody can raise the
    `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 2. Set `SITE_URL` to your domain (used in email links).
 3. Configure one email provider: `BREVO_API_KEY`, `RESEND_API_KEY`, or `SMTP_*` (tried in that order, like Aura).
-4. Use PostgreSQL for real traffic: change `provider` in `prisma/schema.prisma`, set `DATABASE_URL`, run `npm run db:push`.
-5. Keep `storage/uploads/` on a persistent disk (or move uploads to Cloudinary/S3).
-6. Change the seeded admin password from **Settings** after the first sign-in.
+4. Change the seeded admin password from **Settings** after the first sign-in.

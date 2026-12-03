@@ -68,7 +68,7 @@ export function TeamManager({ staff, roles, meId }: { staff: Staff[]; roles: str
       </div>
 
       {mode ? (
-        <form key={editing?.id ?? "new"} action={mode === "new" ? create : update} className="h-fit rounded-lg border border-line bg-white">
+        <form key={editing?.id ?? "new"} action={mode === "new" ? create : update} data-keep={!!(mode === "new" ? cState : uState)?.error} className="h-fit rounded-lg border border-line bg-white">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 className="text-sm font-medium">{editing ? `Edit ${editing.name}` : "Add a team member"}</h2>
             <button type="button" onClick={() => setMode(null)} aria-label="Close"><X size={16} /></button>
@@ -82,7 +82,7 @@ export function TeamManager({ staff, roles, meId }: { staff: Staff[]; roles: str
                 {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
               </select>
             </Field>
-            <Field label={editing ? "Reset password (optional)" : "Temporary password"} hint="8+ characters with upper, lower, number and symbol. Share it privately.">
+            <Field label={editing ? "Reset password (optional)" : "Temporary password"} hint="12+ characters with upper, lower, number and symbol. Share it privately.">
               <PasswordField name="password" required={!editing} autoComplete="new-password" />
             </Field>
             {(mode === "new" ? cState : uState)?.error && <p className="text-sm text-wine">{(mode === "new" ? cState : uState)?.error}</p>}

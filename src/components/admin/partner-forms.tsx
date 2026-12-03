@@ -29,7 +29,7 @@ export function InvestmentForm({ partners }: { partners: { id: string; name: str
     }
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <form ref={ref} action={action} className="rounded-lg border border-line bg-white">
+    <form ref={ref} action={action} data-keep={!!state?.error} className="rounded-lg border border-line bg-white">
       <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Record capital</h2>
       <div className="space-y-3 p-5">
         <Field label="Partner"><select name="partnerId" required className="field h-9" defaultValue=""><option value="" disabled>Choose…</option>{partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
@@ -76,7 +76,7 @@ export function PartnerForm({ partners }: { partners: { id: string; name: string
           </li>
         ))}
       </ul>
-      <form key={editing?.id ?? "new"} action={action} className="space-y-3 border-t border-line p-5">
+      <form key={editing?.id ?? "new"} action={action} data-keep={!!state?.error} className="space-y-3 border-t border-line p-5">
         <p className="text-xs font-medium">{editing ? `Edit ${editing.name}` : "Add partner"}</p>
         <input type="hidden" name="id" value={editing?.id ?? ""} />
         <input name="name" required defaultValue={editing?.name} placeholder="Name" maxLength={60} className="field h-9" />

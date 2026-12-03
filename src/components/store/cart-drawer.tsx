@@ -8,7 +8,7 @@ import { useStoreInfo } from "./store-context";
 
 export function CartDrawer() {
   const { items, open, setOpen, update, remove, subtotal } = useCart();
-  const { price, freeShippingOver } = useStoreInfo();
+  const { price, shippingFee, freeShippingOver } = useStoreInfo();
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -42,7 +42,8 @@ export function CartDrawer() {
           </div>
         ) : (
           <>
-            <div className="border-b border-line px-6 py-4">
+            {/* Nothing to unlock when delivery is always charged or always free */}
+            {shippingFee > 0 && freeShippingOver > 0 && <div className="border-b border-line px-6 py-4">
               <p className="text-[13px]">
                 {remaining > 0 ? (
                   <>
@@ -55,7 +56,7 @@ export function CartDrawer() {
               <div className="mt-2 h-[3px] bg-stone">
                 <div className="h-full bg-wine transition-all" style={{ width: `${progress}%` }} />
               </div>
-            </div>
+            </div>}
 
             <ul className="flex-1 divide-y divide-line overflow-y-auto px-6">
               {items.map((item) => (

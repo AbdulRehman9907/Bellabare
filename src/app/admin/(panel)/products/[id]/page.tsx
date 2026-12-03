@@ -15,11 +15,12 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     db.category.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!product) notFound();
+  const finance = can(me.role, "finance.view");
 
   return (
     <ProductForm
       categories={categories}
-      showCost={can(me.role, "finance.view")}
+      showCost={finance}
       initial={{
         id: product.id,
         name: product.name,
@@ -29,7 +30,9 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
         price: product.price,
         compareAt: product.compareAt ?? "",
         sku: product.sku,
-        stock: product.stock, costPrice: product.costPrice,
+        stock: product.stock,
+        // Left out, not just hidden: anything passed here can be read in the page's source
+        ...(finance ? { costPrice: product.costPrice } : {}),
         sizes: product.sizes,
         colors: productColors(product.colors),
         images: productImages(product.images),

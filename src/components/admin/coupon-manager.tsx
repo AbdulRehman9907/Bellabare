@@ -81,7 +81,7 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
       </div>
 
       {editing ? (
-        <form key={current?.id ?? "new"} action={action} className="h-fit rounded-lg border border-line bg-white">
+        <form key={current?.id ?? "new"} action={action} data-keep={!!state?.error} className="h-fit rounded-lg border border-line bg-white">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 className="text-sm font-medium">{current ? `Edit ${current.code}` : "New coupon"}</h2>
             <button type="button" onClick={() => setEditing(null)} className="text-xs text-muted hover:text-ink">Cancel</button>

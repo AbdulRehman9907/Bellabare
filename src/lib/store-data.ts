@@ -48,7 +48,13 @@ const cachedList = unstable_cache(listProducts, ["store-v1", "list"], opts);
 export const shopProducts = (where: Prisma.ProductWhereInput, orderBy: Prisma.ProductOrderByWithRelationInput[], cache: boolean) =>
   (cache ? cachedList : listProducts)(where, orderBy);
 
-export const cachedProduct = unstable_cache(
+const cachedSlugs = unstable_cache(
+  async () => (await db.product.findMany({ where: { active: true }, select: { slug: true } })).map((p) => p.slug),
+  ["store-v1", "slugs"],
+  opts
+);
+
+const loadProduct = unstable_cache(
   async (slug: string) => {
     const product = await db.product.findUnique({ where: { slug }, include: { category: true } });
     if (!product || !product.active) return null;
@@ -62,3 +68,6 @@ export const cachedProduct = unstable_cache(
   ["store-v1", "product"],
   opts
 );
+
+/** Only looks up products that exist, so made-up addresses can't fill the cache. */
+export const cachedProduct = async (slug: string) => ((await cachedSlugs()).includes(slug) ? loadProduct(slug) : null);
