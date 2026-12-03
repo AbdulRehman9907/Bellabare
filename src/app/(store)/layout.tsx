@@ -38,7 +38,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             <Suspense><NavProgress /></Suspense>
             <Header categories={categories} promo={promo} userName={user?.name ?? null} />
             <main id="main">{children}</main>
-            <Footer categories={categories} settings={settings} />
+            <Footer categories={categories} settings={settings} text={storefront.text} />
             <CartDrawer />
             <WishlistDrawer />
           </WishlistProvider>

@@ -12,7 +12,7 @@ import { STORE_TAG } from "./store-tag";
 const opts = { tags: [STORE_TAG], revalidate: 300 };
 
 export const cachedSettings = unstable_cache(getSettings, ["store-v1", "settings"], opts);
-export const cachedStorefront = unstable_cache(getStorefront, ["store-v1", "storefront"], opts);
+export const cachedStorefront = unstable_cache(getStorefront, ["store-v2", "storefront"], opts);
 
 export const cachedCategories = unstable_cache(
   () => db.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, include: { _count: { select: { products: { where: { active: true } } } } } }),

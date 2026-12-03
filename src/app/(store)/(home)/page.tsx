@@ -34,7 +34,8 @@ export default async function HomePage() {
   const dealLive = isDealLive(sf.deal);
   const dealProduct = dealLive ? await cachedCard(sf.deal.productId) : null;
   const c = settings.currency;
-  const headline = [sf.hero.title, sf.hero.highlight].filter(Boolean).join(" ");
+  const t = sf.text;
+  const story = ([[t.story1Title, t.story1Text], [t.story2Title, t.story2Text], [t.story3Title, t.story3Text]]).filter(([title, text]) => title || text);
 
   return (
     <>
@@ -42,12 +43,12 @@ export default async function HomePage() {
       <section className="mx-auto max-w-[1400px] px-4 pt-10 md:px-8 md:pt-16">
         <div className="grid gap-8 md:grid-cols-12 md:items-end">
           <h1 className="font-serif text-[56px] font-normal leading-[0.92] sm:text-[80px] md:col-span-8 md:text-[120px] lg:text-[136px]">
-            {headline} to you.
+            {sf.hero.headline}
           </h1>
           <div className="md:col-span-4 md:pb-4">
             <p className="max-w-sm text-[16px] leading-relaxed text-muted">{sf.hero.desc}</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Link href={sf.hero.ctaHref || "/shop"} className="btn-dark">{sf.hero.ctaText}</Link>
+              {sf.hero.ctaText && <Link href={sf.hero.ctaHref || "/shop"} className="btn-dark">{sf.hero.ctaText}</Link>}
               {sf.hero.secondaryText && <Link href={sf.hero.secondaryHref || "/shop"} className="btn-light">{sf.hero.secondaryText}</Link>}
             </div>
           </div>
@@ -86,15 +87,15 @@ export default async function HomePage() {
         <section className="mt-20 bg-ink text-paper md:mt-28" aria-labelledby="size-run">
           <div className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
             <div className="flex flex-col gap-4 md:flex-row md:items-baseline md:justify-between">
-              <h2 id="size-run" className="font-serif text-[34px] leading-tight md:text-5xl">Start with your size</h2>
+              <h2 id="size-run" className="font-serif text-[34px] leading-tight md:text-5xl">{t.sizeTitle}</h2>
               <p className="max-w-md text-[15px] leading-relaxed text-paper/70">
-                Tap a size to see everything in stock that fits. Unsure?{" "}
-                <Link href="/size-guide" className="text-paper underline decoration-paper/40 underline-offset-4 hover:decoration-paper">Measure in two minutes</Link>.
+                {t.sizeText}{" "}
+                {t.sizeLink && <Link href={t.sizeLinkHref} className="text-paper underline decoration-paper/40 underline-offset-4 hover:decoration-paper">{t.sizeLink}</Link>}
               </p>
             </div>
             {sizes.bra.length > 0 && (
               <div className="mt-10">
-                <p className="text-sm text-paper/60">Bras</p>
+                <p className="text-sm text-paper/60">{t.sizeBras}</p>
                 <ul className="no-scrollbar mt-3 flex overflow-x-auto border-l border-t border-paper/20">
                   {sizes.bra.map((s) => (
                     <li key={s} className="min-w-[5.5rem] flex-1 border-b border-r border-paper/20 md:min-w-0">
@@ -106,7 +107,7 @@ export default async function HomePage() {
             )}
             {sizes.letter.length > 0 && (
               <div className="mt-8">
-                <p className="text-sm text-paper/60">Briefs, sleep and lounge</p>
+                <p className="text-sm text-paper/60">{t.sizeLetters}</p>
                 <ul className="no-scrollbar mt-3 flex overflow-x-auto border-l border-t border-paper/20">
                   {sizes.letter.map((s) => (
                     <li key={s} className="min-w-[5.5rem] flex-1 border-b border-r border-paper/20 md:min-w-0">
@@ -118,7 +119,7 @@ export default async function HomePage() {
             )}
             {sf.trust.length > 0 && (
               <ul className="mt-12 flex flex-wrap gap-x-8 gap-y-2 text-sm text-paper/70">
-                {sf.trust.slice(0, 4).map((t) => <li key={t}>{t}</li>)}
+                {sf.trust.slice(0, 4).map((point) => <li key={point}>{point}</li>)}
               </ul>
             )}
           </div>
@@ -128,8 +129,8 @@ export default async function HomePage() {
       {/* Categories */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">Shop by category</h2>
-          <Link href="/shop" className="hidden text-sm link-underline md:block">View everything</Link>
+          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.catTitle}</h2>
+          {t.catLink && <Link href={t.catLinkHref} className="hidden text-sm link-underline md:block">{t.catLink}</Link>}
         </div>
         <div className="no-scrollbar -mx-4 mt-8 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mt-10 md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0">
           {categories.map((cat) => (
@@ -165,7 +166,7 @@ export default async function HomePage() {
               </p>
               {sf.deal.endsAt && <Countdown endsAt={sf.deal.endsAt} />}
               <div className="flex flex-wrap items-center gap-4">
-                <Link href={`/product/${dealProduct.slug}`} className="btn-wine">Shop the deal</Link>
+                <Link href={`/product/${dealProduct.slug}`} className="btn-wine">{sf.dealButton || "Shop the deal"}</Link>
                 <span className="text-sm text-muted">{dealProduct.stock} left</span>
               </div>
             </div>
@@ -176,8 +177,8 @@ export default async function HomePage() {
       {/* Bestsellers */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">The everyday edit</h2>
-          <Link href="/shop?sort=featured" className="text-sm link-underline">Shop bestsellers</Link>
+          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.bestTitle}</h2>
+          {t.bestLink && <Link href={t.bestLinkHref} className="text-sm link-underline">{t.bestLink}</Link>}
         </div>
         <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-10 md:grid-cols-4 md:gap-x-5 md:gap-y-12">
           {featured.slice(0, 8).map((p, i) => (
@@ -209,16 +210,12 @@ export default async function HomePage() {
       {/* Story */}
       <section className="mx-auto max-w-[1400px] px-4 py-24 md:px-8">
         <div className="grid gap-12 border-t border-ink pt-10 md:grid-cols-12">
-          <h2 className="font-serif text-4xl leading-[1.05] md:col-span-5 md:text-[52px]">The pieces nobody sees deserve the most care.</h2>
+          <h2 className="font-serif text-4xl leading-[1.05] md:col-span-5 md:text-[52px]">{t.storyTitle}</h2>
           <div className="grid gap-10 sm:grid-cols-3 md:col-span-7">
-            {[
-              ["Fabric first", "Combed cottons, micro modal and stretch lace, chosen for how they feel after the fiftieth wash."],
-              ["Fit for real bodies", "Bras from 32B to 40D and briefs up to XXL, with a size guide that actually helps."],
-              ["Quietly delivered", "Plain, unbranded packaging on every order, with cash on delivery across the country."],
-            ].map(([t, d]) => (
-              <div key={t}>
-                <p className="font-medium">{t}</p>
-                <p className="mt-2 text-[15px] leading-relaxed text-muted">{d}</p>
+            {story.map(([title, text], i) => (
+              <div key={i}>
+                <p className="font-medium">{title}</p>
+                <p className="mt-2 text-[15px] leading-relaxed text-muted">{text}</p>
               </div>
             ))}
           </div>
@@ -229,7 +226,7 @@ export default async function HomePage() {
       {reviews.length > 0 && (
         <section className="bg-sand">
           <div className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
-            <h2 className="font-serif text-[34px] leading-tight md:text-5xl">From people who wear it</h2>
+            <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.reviewTitle}</h2>
             <div className="mt-12 grid gap-12 md:grid-cols-3 md:gap-10">
               {reviews.map((r) => (
                 <figure key={r.id} className="flex flex-col">
@@ -249,8 +246,8 @@ export default async function HomePage() {
       {/* New in */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">Just arrived</h2>
-          <Link href="/shop?sort=new" className="text-sm link-underline">See what&apos;s new</Link>
+          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.newTitle}</h2>
+          {t.newLink && <Link href={t.newLinkHref} className="text-sm link-underline">{t.newLink}</Link>}
         </div>
         <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-10 md:grid-cols-4 md:gap-x-5 md:gap-y-12">
           {latest.map((p) => <ProductCard key={p.id} product={toCard(p, sf.deal)} currency={c} />)}

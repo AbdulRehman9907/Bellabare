@@ -41,7 +41,7 @@ export function ShipmentForm({ id, courierName, trackingNumber, courierUrl, note
         <Field label="Notes"><textarea name="notes" rows={2} defaultValue={notes} maxLength={500} className="field" /></Field>
         {state?.error && <p className="text-sm text-wine">{state.error}</p>}
         <button disabled={pending} className="btn-light h-9 w-full">{pending ? "Saving…" : "Save shipping details"}</button>
-        <p className="text-[11px] text-muted">Tip: add tracking before setting the status to Shipped so the email includes it.</p>
+        <p className="text-[11px] text-muted">The customer gets the tracking number in the Shipped email. Add or change it after that and they get a separate email.</p>
       </div>
     </form>
   );

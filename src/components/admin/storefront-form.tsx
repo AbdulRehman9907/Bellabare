@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useState, useTransition } from "react";
 import { ExternalLink, ImagePlus } from "lucide-react";
 import { saveStorefront } from "@/app/admin/ops-actions";
 import { uploadImages } from "@/app/admin/actions";
 import { uploadPhotos } from "@/lib/shrink-image";
 import type { Storefront } from "@/lib/settings";
 import { useToast } from "../toast";
+import { TEXT_SECTIONS, type TextKey } from "@/lib/home-text";
 import { Field } from "./form-bits";
 
 function Section({ title, desc, children, aside }: { title: string; desc?: string; children: React.ReactNode; aside?: React.ReactNode }) {
@@ -67,7 +68,11 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
   const toLocal = (iso: string) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 
   return (
-    <form action={action} className="space-y-4 pb-24">
+    <form
+      // Sent by hand because React clears a form after an action, which would lose edits when there's an error
+      onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => action(data)); }}
+      className="space-y-4 pb-24"
+    >
       <Section title="Promo bar" desc="The thin strip at the very top of every page."
         aside={<label className="flex items-center gap-2 text-xs">Show<input type="checkbox" name="promo_show" defaultChecked={sf.promoBar.show} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
         <Field label="Message" hint="A free delivery amount here always follows “Free delivery over” in Settings." className="sm:col-span-2"><input name="promo_text" maxLength={140} defaultValue={sf.promoBar.text} className="field" /></Field>
@@ -75,18 +80,14 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
       </Section>
 
       <Section title="Hero" desc="The first thing visitors see.">
-        <Field label="Small label"><input name="hero_eyebrow" maxLength={60} defaultValue={sf.hero.eyebrow} className="field" /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Headline"><input name="hero_title" maxLength={60} defaultValue={sf.hero.title} className="field" /></Field>
-          <Field label="Highlighted word" hint="In italic wine colour"><input name="hero_highlight" maxLength={30} defaultValue={sf.hero.highlight} className="field" /></Field>
-        </div>
+        <Field label="Headline" className="sm:col-span-2"><input name="hero_headline" maxLength={100} required defaultValue={sf.hero.headline} className="field" /></Field>
         <Field label="Description" className="sm:col-span-2"><textarea name="hero_desc" rows={2} maxLength={300} defaultValue={sf.hero.desc} className="field" /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Main button"><input name="hero_ctaText" maxLength={30} defaultValue={sf.hero.ctaText} className="field" /></Field>
+          <Field label="Main button" hint="Leave empty to hide it"><input name="hero_ctaText" maxLength={30} defaultValue={sf.hero.ctaText} className="field" /></Field>
           <Field label="Links to"><input name="hero_ctaHref" maxLength={200} defaultValue={sf.hero.ctaHref} className="field" /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Second button"><input name="hero_secondaryText" maxLength={30} defaultValue={sf.hero.secondaryText} className="field" /></Field>
+          <Field label="Second button" hint="Leave empty to hide it"><input name="hero_secondaryText" maxLength={30} defaultValue={sf.hero.secondaryText} className="field" /></Field>
           <Field label="Links to"><input name="hero_secondaryHref" maxLength={200} defaultValue={sf.hero.secondaryHref} className="field" /></Field>
         </div>
         <ImageField name="hero_image" label="Hero image (leave empty to use a featured product)" initial={sf.hero.image} />
@@ -104,6 +105,7 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
         <Field label="Deal price"><input name="deal_price" type="number" min={1} defaultValue={sf.deal.price || ""} disabled={!dealOn} className="field" /></Field>
         <Field label="Ends" hint="Empty = runs until you turn it off"><input name="deal_endsAt" type="datetime-local" defaultValue={toLocal(sf.deal.endsAt)} disabled={!dealOn} className="field" /></Field>
         <Field label="Label" className="sm:col-span-2"><input name="deal_title" maxLength={60} defaultValue={sf.deal.title} disabled={!dealOn} className="field" /></Field>
+        <Field label="Button" className="sm:col-span-2"><input name="dealButton" maxLength={30} defaultValue={sf.dealButton} className="field" /></Field>
         {!dealOn && <><input type="hidden" name="deal_productId" value={sf.deal.productId} /><input type="hidden" name="deal_price" value={sf.deal.price} /></>}
       </Section>
 
@@ -127,11 +129,24 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
         })}
       </Section>
 
-      <Section title="Trust strip" desc="Four short promises shown under the hero.">
+      <Section title="Trust strip" desc="Four short promises shown under the sizes.">
         {[0, 1, 2, 3].map((i) => (
           <Field key={i} label={`Point ${i + 1}`}><input name={`trust${i}`} maxLength={60} defaultValue={sf.trust[i] ?? ""} className="field" /></Field>
         ))}
       </Section>
+
+      {TEXT_SECTIONS.map((section) => (
+        <Section key={section.title} title={section.title} desc={section.desc}>
+          {Object.entries(section.lines).map(([key, l]) => (
+            <Field key={key} label={l.label} className={l.long ? "sm:col-span-2" : undefined}
+              hint={l.optional ? "Leave empty to hide it" : l.link ? "A page on your store, like /shop" : undefined}>
+              {l.long
+                ? <textarea name={`text_${key}`} rows={2} maxLength={l.max} defaultValue={sf.text[key as TextKey]} className="field" />
+                : <input name={`text_${key}`} maxLength={l.max} defaultValue={sf.text[key as TextKey]} className="field" />}
+            </Field>
+          ))}
+        </Section>
+      ))}
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur lg:left-60">
         <div className="mx-auto flex max-w-[1280px] items-center justify-end gap-3 px-4 py-3 md:px-8">

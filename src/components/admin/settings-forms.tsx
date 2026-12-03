@@ -22,7 +22,7 @@ function F({ label, hint, children }: { label: string; hint?: string; children: 
   );
 }
 
-export function StoreSettingsForm({ settings }: { settings: StoreSettings }) {
+export function StoreSettingsForm({ settings, alertEmail }: { settings: StoreSettings; alertEmail: string }) {
   const [state, action, pending] = useActionState(saveSettings, null);
   return (
     <form action={action} className="rounded-lg border border-line bg-white">
@@ -37,6 +37,7 @@ export function StoreSettingsForm({ settings }: { settings: StoreSettings }) {
         <F label="Low stock alert at" hint="Products at or below this quantity are flagged.">
           <input name="lowStockThreshold" type="number" min={0} defaultValue={settings.lowStockThreshold} className="field" />
         </F>
+        <F label="Send new order alerts to" hint="Leave empty to use the super admin sign-in email."><input name="orderAlertEmail" type="email" maxLength={160} defaultValue={alertEmail} className="field" /></F>
         <F label="Business address"><input name="businessAddress" defaultValue={settings.businessAddress} className="field" /></F>
         <F label="Return window (days)"><input name="returnDays" type="number" min={0} defaultValue={settings.returnDays} className="field" /></F>
         <F label="Delivery time"><input name="deliveryTime" defaultValue={settings.deliveryTime} className="field" /></F>

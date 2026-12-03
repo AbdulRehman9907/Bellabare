@@ -10,7 +10,10 @@ import { audit } from "@/lib/audit";
 import { assignableRoles, canManage } from "@/lib/permissions";
 import { passwordError, PK_PHONE_RE, normalizePhone } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, type Storefront } from "@/lib/settings";
+import { homeText, TEXT_LINES } from "@/lib/home-text";
 import { shippingFee } from "@/lib/pricing";
+import { sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { trackToken } from "@/lib/order-access";
 import { recomputeRating } from "@/lib/ratings";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { isLocalPath, productImages } from "@/lib/utils";
@@ -103,11 +106,9 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
   const sf: Storefront = {
     promoBar: { show: f.get("promo_show") === "on", text: s(f, "promo_text", 140), code: s(f, "promo_code", 40).toUpperCase() },
     hero: {
-      eyebrow: s(f, "hero_eyebrow", 60),
-      title: s(f, "hero_title", 60) || DEFAULT_STOREFRONT.hero.title,
-      highlight: s(f, "hero_highlight", 30),
+      headline: s(f, "hero_headline", 100) || DEFAULT_STOREFRONT.hero.headline,
       desc: s(f, "hero_desc", 300),
-      ctaText: s(f, "hero_ctaText", 30) || "Shop now",
+      ctaText: s(f, "hero_ctaText", 30),
       ctaHref: safeHref(s(f, "hero_ctaHref", 200)),
       secondaryText: s(f, "hero_secondaryText", 30),
       secondaryHref: safeHref(s(f, "hero_secondaryHref", 200)),
@@ -118,6 +119,11 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     showBanners: f.get("showBanners") === "on",
     deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: s(f, "deal_endsAt") ? new Date(s(f, "deal_endsAt")).toISOString() : "", title: s(f, "deal_title", 60) },
     trust: [0, 1, 2, 3].map((i) => s(f, `trust${i}`, 60)).filter(Boolean),
+    dealButton: s(f, "dealButton", 30),
+    text: homeText(Object.fromEntries(TEXT_LINES.map(([key, l]) => {
+      const v = s(f, `text_${key}`, l.max);
+      return [key, l.link && v && !isLocalPath(v) ? l.text : v];
+    }))),
   };
   await db.setting.upsert({ where: { key: "storefront" }, update: { value: JSON.stringify(sf) }, create: { key: "storefront", value: JSON.stringify(sf) } });
   await audit(actor, "storefront.update");
@@ -242,12 +248,24 @@ export async function updateShipment(_: OpState, f: FormData): Promise<OpState> 
   const id = s(f, "id", 40);
   const courierUrl = s(f, "courierUrl", 300);
   if (courierUrl && !/^https:\/\//.test(courierUrl)) return { error: "Courier link must start with https://" };
+  const before = await db.order.findUniqueOrThrow({ where: { id }, select: { trackingNumber: true } });
   const o = await db.order.update({
     where: { id },
     data: { courierName: s(f, "courierName", 60), trackingNumber: s(f, "trackingNumber", 60), courierUrl, notes: s(f, "notes", 500) },
   });
   await audit(actor, "order.shipment", `BB-${o.number}`, `${o.courierName} ${o.trackingNumber}`);
   revalidatePath(`/admin/orders/${id}`);
+  // Before shipping, the "shipped" email carries the tracking number instead
+  if (o.status === "SHIPPED" && o.trackingNumber && o.trackingNumber !== before.trackingNumber) {
+    sendEmailLater({
+      to: o.email,
+      ...templates.tracking({
+        name: o.name.split(" ")[0], number: o.number, courier: o.courierName, tracking: o.trackingNumber, courierUrl: o.courierUrl,
+        trackUrl: `${siteUrl()}/track?o=${o.number}&k=${trackToken(o.id)}`,
+      }),
+    });
+    return { ok: true, message: "Saved. The customer is being emailed the tracking number." };
+  }
   return { ok: true, message: "Shipping details saved." };
 }
 

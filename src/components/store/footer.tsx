@@ -1,21 +1,22 @@
 import Link from "next/link";
 import { NewsletterForm } from "./newsletter-form";
 import type { StoreSettings } from "@/lib/settings";
+import type { HomeText } from "@/lib/home-text";
 import { Logo } from "@/components/logo";
 
-export function Footer({ categories, settings }: { categories: { name: string; slug: string }[]; settings: StoreSettings }) {
+export function Footer({ categories, settings, text }: { categories: { name: string; slug: string }[]; settings: StoreSettings; text: HomeText }) {
   return (
     <footer className="mt-12 bg-ink pb-[calc(60px+env(safe-area-inset-bottom))] text-paper md:pb-0">
       <div className="mx-auto grid max-w-[1400px] gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
         <div className="md:col-span-4">
           <Logo className="h-11" />
           <p className="mt-4 max-w-sm text-[15px] leading-relaxed text-paper/70">
-            Intimates, sleepwear and everyday basics in soft, honest fabrics, sized for real bodies.
+            {text.footerText}
           </p>
           <div className="mt-8 max-w-sm">
-            <p className="mb-3 text-sm font-medium">Get new arrivals and private sales by email</p>
-            <NewsletterForm />
-            <p className="mt-2 text-xs text-paper/65">One or two emails a month. Unsubscribe anytime.</p>
+            <p className="mb-3 text-sm font-medium">{text.newsTitle}</p>
+            <NewsletterForm button={text.newsButton} />
+            <p className="mt-2 text-xs text-paper/65">{text.newsNote}</p>
           </div>
         </div>
         <div className="md:col-span-3">
@@ -42,7 +43,7 @@ export function Footer({ categories, settings }: { categories: { name: string; s
             <li><a href={`mailto:${settings.contactEmail}`} className="hover:text-paper">{settings.contactEmail}</a></li>
             <li><a href={`tel:${settings.contactPhone.replace(/\s/g, "")}`} className="hover:text-paper">{settings.contactPhone}</a></li>
             <li>{settings.businessAddress}</li>
-            <li className="text-paper/65">Mon to Sat, 10am to 7pm</li>
+            <li className="text-paper/65">{text.footerHours}</li>
           </ul>
         </div>
       </div>
@@ -52,7 +53,7 @@ export function Footer({ categories, settings }: { categories: { name: string; s
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             <Link href="/policies/privacy" className="hover:text-paper">Privacy</Link>
             <Link href="/policies/terms" className="hover:text-paper">Terms</Link>
-            <span>Cash on delivery nationwide</span>
+            <span>{text.footerNote}</span>
           </div>
         </div>
       </div>

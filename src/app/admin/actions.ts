@@ -1,5 +1,6 @@
 "use server";
 
+import { ORDER_ALERT_KEY } from "@/lib/order-alert";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -231,7 +232,7 @@ export async function updateOrderStatus(id: string, status: string) {
     sendEmailLater({
       to: order.email,
       ...templates.orderStatus({
-        name: order.name.split(" ")[0], number: order.number, status, courier: order.courierName, tracking: order.trackingNumber,
+        name: order.name.split(" ")[0], number: order.number, status, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
         trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
       }),
     });
@@ -252,6 +253,11 @@ export async function deleteOrder(id: string) {
 export async function saveSettings(_: FormState, f: FormData): Promise<FormState> {
   const actor = await requireStaff("settings");
   const keys = ["storeName", "currency", "shippingFee", "freeShippingOver", "contactEmail", "contactPhone", "lowStockThreshold", "businessAddress", "returnDays", "deliveryTime"];
+  const alert = str(f, ORDER_ALERT_KEY).toLowerCase();
+  if (alert && !emailSchema.safeParse(alert).success) return { error: "Enter a valid email for new order alerts." };
+  if (f.get(ORDER_ALERT_KEY) !== null) {
+    await db.setting.upsert({ where: { key: ORDER_ALERT_KEY }, update: { value: alert }, create: { key: ORDER_ALERT_KEY, value: alert } });
+  }
   for (const key of keys) {
     if (f.get(key) === null) continue;
     const value = str(f, key).slice(0, 300);

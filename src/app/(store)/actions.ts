@@ -13,6 +13,7 @@ import { checkoutSchema, emailSchema, fd, firstError, reviewSchema, supportSchem
 import { sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { formatPrice, productImages } from "@/lib/utils";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
+import { alertNewOrder } from "@/lib/order-alert";
 import { trackToken } from "@/lib/order-access";
 
 type Result = { ok: boolean; message: string } | null;
@@ -183,6 +184,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
       trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
     });
     sendEmailLater({ to: data.email, ...mail });
+    alertNewOrder({ id: order.id, number: order.number, name: data.name, city: data.city, total: formatPrice(total, settings.currency), items });
     revalidateTag(STORE_TAG);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };

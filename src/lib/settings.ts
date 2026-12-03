@@ -1,5 +1,6 @@
 import { db } from "./db";
 import type { Deal } from "./pricing";
+import { homeText, type HomeText } from "./home-text";
 import { parseJSON } from "./utils";
 
 export type StoreSettings = {
@@ -43,19 +44,19 @@ export type Banner = { eyebrow: string; title: string; desc: string; image: stri
 
 export type Storefront = {
   promoBar: { show: boolean; text: string; code: string };
-  hero: { eyebrow: string; title: string; highlight: string; desc: string; ctaText: string; ctaHref: string; secondaryText: string; secondaryHref: string; image: string; imageAlt: string };
+  hero: { headline: string; desc: string; ctaText: string; ctaHref: string; secondaryText: string; secondaryHref: string; image: string; imageAlt: string };
   banners: Banner[];
   showBanners: boolean;
   deal: Deal;
   trust: string[];
+  dealButton: string;
+  text: HomeText;
 };
 
 export const DEFAULT_STOREFRONT: Storefront = {
   promoBar: { show: true, text: "Free delivery on orders over Rs. 5,000, always in plain packaging", code: "" },
   hero: {
-    eyebrow: "New season · Intimates & sleep",
-    title: "Made to be worn",
-    highlight: "closest",
+    headline: "Made to be worn closest to you.",
     desc: "Bras, briefs, sleepwear and the basics underneath it all. Soft fabrics, honest sizing, and nothing you have to think twice about.",
     ctaText: "Shop the collection",
     ctaHref: "/shop",
@@ -71,16 +72,22 @@ export const DEFAULT_STOREFRONT: Storefront = {
   showBanners: true,
   deal: { active: false, productId: "", price: 0, endsAt: "", title: "Deal of the day" },
   trust: ["Cash on delivery nationwide", "Discreet, unbranded packaging", "7-day easy exchange", "Sizes 32B–40D & XS–XXL"],
+  dealButton: "Shop the deal",
+  text: homeText(),
 };
 
 export async function getStorefront(): Promise<Storefront> {
   const row = await db.setting.findUnique({ where: { key: "storefront" } });
   const saved = parseJSON<Partial<Storefront>>(row?.value, {});
+  // Older saves kept the headline in two parts, with the ending fixed in the page
+  const old = saved.hero as { title?: string; highlight?: string; headline?: string } | undefined;
+  const headline = old?.headline || (old?.title ? [old.title, old.highlight, "to you."].filter(Boolean).join(" ") : DEFAULT_STOREFRONT.hero.headline);
   return {
     ...DEFAULT_STOREFRONT,
     ...saved,
     promoBar: { ...DEFAULT_STOREFRONT.promoBar, ...saved.promoBar },
-    hero: { ...DEFAULT_STOREFRONT.hero, ...saved.hero },
+    hero: { ...DEFAULT_STOREFRONT.hero, ...saved.hero, headline },
+    text: homeText(saved.text),
     deal: { ...DEFAULT_STOREFRONT.deal, ...saved.deal },
   };
 }

@@ -129,11 +129,35 @@ export const templates = {
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Track your order</a></p>`),
     };
   },
-  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string }) {
-    const extra = o.tracking ? `<p>Courier: ${esc(o.courier || "")} · Tracking number: <strong>${esc(o.tracking)}</strong></p>` : "";
+  newOrder(o: { number: number; name: string; city: string; total: string; url: string; items: { name: string; size: string; color: string; quantity: number }[] }) {
+    const lines = o.items.map((i) => `${i.quantity} x ${i.name}${[i.color, i.size].filter(Boolean).length ? ` (${[i.color, i.size].filter(Boolean).join(", ")})` : ""}`);
+    return {
+      subject: `New order BB-${o.number}: ${o.total}`,
+      text: `New order BB-${o.number} from ${o.name}, ${o.city}. Total ${o.total}, cash on delivery.\n\n${lines.join("\n")}\n\nOpen it: ${o.url}`,
+      html: layout(`New order BB-${o.number}`, `<p><strong>${esc(o.name)}</strong>, ${esc(o.city)}</p>
+        <ul style="padding-left:18px">${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+        <p>Total: <strong>${esc(o.total)}</strong>, cash on delivery.</p>
+        <p><a href="${esc(o.url)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Open the order</a></p>`),
+    };
+  },
+  tracking(o: { name: string; number: number; courier: string; tracking: string; courierUrl: string; trackUrl: string }) {
+    const by = o.courier ? ` with ${o.courier}` : "";
+    return {
+      subject: `Tracking number for order BB-${o.number}`,
+      text: `Hi ${o.name}, order BB-${o.number} is on its way${by}. Tracking number: ${o.tracking}. ${o.courierUrl ? `Courier page: ${o.courierUrl} ` : ""}Your order: ${o.trackUrl}`,
+      html: layout("Your tracking number", `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> is on its way${esc(by)}.</p>
+        <p>Tracking number: <strong>${esc(o.tracking)}</strong></p>
+        ${o.courierUrl ? `<p><a href="${esc(o.courierUrl)}" style="color:#2b1a25">See it on the courier's website</a></p>` : ""}
+        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
+    };
+  },
+  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string; courierUrl?: string }) {
+    const extra = o.tracking && o.status !== "CANCELLED"
+      ? `<p>${o.courier ? `Courier: ${esc(o.courier)}<br>` : ""}Tracking number: <strong>${esc(o.tracking)}</strong></p>${o.courierUrl ? `<p><a href="${esc(o.courierUrl)}" style="color:#2b1a25">See it on the courier's website</a></p>` : ""}`
+      : "";
     return {
       subject: `Order BB-${o.number} is ${o.status.toLowerCase()}`,
-      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking ? `Tracking: ${o.tracking}. ` : ""}Track: ${o.trackUrl}`,
+      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking && o.status !== "CANCELLED" ? `Tracking: ${o.tracking}. ` : ""}Track: ${o.trackUrl}`,
       html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
     };
