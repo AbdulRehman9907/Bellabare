@@ -1,7 +1,8 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { STORE_TAG } from "@/lib/store-tag";
 import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
 import { getSettings, getStorefront } from "@/lib/settings";
@@ -175,6 +176,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
       trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
     });
     sendEmailLater({ to: data.email, ...mail });
+    revalidateTag(STORE_TAG);
     revalidatePath("/admin", "layout");
     return { ok: true, id: order.id };
   } catch (e) {
@@ -214,6 +216,7 @@ export async function submitReview(_: Result, formData: FormData): Promise<Resul
     data: { productId: product.id, userId: user?.id ?? null, name: user ? user.name : r.name, rating: r.rating, title: r.title, comment: r.comment, verified },
   });
   await recomputeRating(product.id);
+  revalidateTag(STORE_TAG);
   revalidatePath(`/product/${product.slug}`);
   return { ok: true, message: "Thank you! Your review is live." };
 }

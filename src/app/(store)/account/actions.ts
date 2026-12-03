@@ -8,7 +8,7 @@ import { createSession, destroySession, requireCustomer } from "@/lib/auth";
 import { limit } from "@/lib/rate-limit";
 import { generateOtp, generateToken, passwordError, sha256, safeEqualHex } from "@/lib/security";
 import { emailSchema, fd, firstError, loginSchema, otpSchema, profileSchema, registerSchema, resetSchema } from "@/lib/validation";
-import { sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 
 export type AuthState = { error?: string; message?: string; email?: string } | null;
 
@@ -55,7 +55,11 @@ export async function register(_: AuthState, f: FormData): Promise<AuthState> {
   if (existing) await db.user.update({ where: { id: existing.id }, data });
   else await db.user.create({ data: { ...data, email, role: "CUSTOMER", isVerified: false } });
 
-  sendEmailLater({ to: email, ...templates.otp(name.split(" ")[0], code) });
+  // Wait for this one: sending people to a "check your email" page that never gets an email is a dead end
+  if (!(await sendEmail({ to: email, ...templates.otp(name.split(" ")[0], code) }))) {
+    await db.user.update({ where: { email }, data: { otpHash: null, otpSentAt: null } });
+    return { error: "We couldn't send your verification code. Please try again in a few minutes." };
+  }
   redirect(`/account/verify?email=${encodeURIComponent(email)}${f.get("next") ? `&next=${encodeURIComponent(safeNext(f.get("next")))}` : ""}`);
 }
 

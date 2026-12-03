@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useRef, useState, useTransition } from "react";
 import { ArrowLeft, ArrowUp, ImagePlus, Link2, Plus, X } from "lucide-react";
 import { saveProduct, uploadImages } from "@/app/admin/actions";
+import { uploadPhotos } from "@/lib/shrink-image";
 import { slugify, type Color } from "@/lib/utils";
 
 type Category = { id: string; name: string };
@@ -66,11 +67,10 @@ export function ProductForm({ initial, categories, showCost = false }: { initial
 
   function onFiles(files: FileList | null) {
     if (!files?.length) return;
-    const fd = new FormData();
-    Array.from(files).forEach((f) => fd.append("files", f));
+    const list = Array.from(files);
     setUploadError("");
     startUpload(async () => {
-      const res = await uploadImages(fd);
+      const res = await uploadPhotos(list, uploadImages);
       setImages((prev) => [...prev, ...res.urls]);
       if (res.error) setUploadError(res.error);
       if (fileRef.current) fileRef.current.value = "";

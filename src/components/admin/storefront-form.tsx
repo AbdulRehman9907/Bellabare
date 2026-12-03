@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, useTransition } from "react";
 import { ExternalLink, ImagePlus } from "lucide-react";
 import { saveStorefront } from "@/app/admin/ops-actions";
 import { uploadImages } from "@/app/admin/actions";
+import { uploadPhotos } from "@/lib/shrink-image";
 import type { Storefront } from "@/lib/settings";
 import { useToast } from "../toast";
 import { Field } from "./form-bits";
@@ -42,10 +43,8 @@ function ImageField({ name, label, initial }: { name: string; label: string; ini
           <input type="file" accept="image/*" hidden onChange={(e) => {
             const file = e.target.files?.[0];
             if (!file) return;
-            const fd = new FormData();
-            fd.append("files", file);
             start(async () => {
-              const res = await uploadImages(fd);
+              const res = await uploadPhotos([file], uploadImages);
               if (res.urls[0]) setUrl(res.urls[0]);
               setErr(res.error ?? "");
             });

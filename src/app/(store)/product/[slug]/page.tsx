@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
-import { getSettings, getStorefront } from "@/lib/settings";
-import { cardSelect, toCard } from "@/lib/catalog";
+import { cachedProduct, cachedSettings, cachedStorefront } from "@/lib/store-data";
+import { toCard } from "@/lib/catalog";
 import { isDealLive, unitPrice } from "@/lib/pricing";
 import { ProductCard } from "@/components/store/product-card";
 import { ProductBuy } from "@/components/store/product-buy";
@@ -15,7 +14,7 @@ import { formatDate, productColors, productImages, productSizes } from "@/lib/ut
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const p = await db.product.findUnique({ where: { slug }, select: { name: true, description: true, images: true } });
+  const p = (await cachedProduct(slug))?.product;
   if (!p) return {};
   const img = productImages(p.images)[0];
   return { title: p.name, description: p.description.slice(0, 160), openGraph: img && (img.startsWith("/uploads") || img.startsWith("https://")) ? { images: [img] } : undefined };
@@ -23,17 +22,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = await db.product.findUnique({ where: { slug }, include: { category: true } });
-  if (!product || !product.active) notFound();
-
-  const [settings, sf, related, reviews, user, dist] = await Promise.all([
-    getSettings(),
-    getStorefront(),
-    db.product.findMany({ where: { categoryId: product.categoryId, active: true, id: { not: product.id } }, select: cardSelect, take: 4 }),
-    db.review.findMany({ where: { productId: product.id, approved: true }, orderBy: { createdAt: "desc" }, take: 20 }),
-    getCustomer(),
-    db.review.groupBy({ by: ["rating"], where: { productId: product.id, approved: true }, _count: true }),
-  ]);
+  const data = await cachedProduct(slug);
+  if (!data) notFound();
+  const { product, related, reviews, dist } = data;
+  const [settings, sf, user] = await Promise.all([cachedSettings(), cachedStorefront(), getCustomer()]);
 
   const images = productImages(product.images);
   const details = product.details.split("\n").filter(Boolean);

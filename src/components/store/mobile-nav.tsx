@@ -14,7 +14,7 @@ export function MobileNav({ onSearch }: { onSearch: () => void }) {
   const wish = useWishlist();
   const item = "flex flex-1 flex-col items-center gap-1 py-2 text-[10px]";
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(60px+env(safe-area-inset-bottom))] border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden">
       <Link href="/" className={cn(item, pathname === "/" ? "text-ink" : "text-muted")}><Home size={19} strokeWidth={1.6} />Home</Link>
       <button onClick={onSearch} className={cn(item, "text-muted")}><Search size={19} strokeWidth={1.6} />Search</button>
       <button onClick={() => wish.setOpen(true)} className={cn(item, "relative text-muted")}>

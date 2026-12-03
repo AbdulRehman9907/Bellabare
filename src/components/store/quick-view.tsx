@@ -98,7 +98,7 @@ export function QuickView({ product, onClose }: { product: QV; onClose: () => vo
             >
               {product.stock <= 0 ? "Sold out" : "Add to bag"}
             </button>
-            <Link href={`/product/${product.slug}`} className="mt-3 block text-center text-sm link-underline">View full details</Link>
+            <Link href={`/product/${product.slug}`} onClick={onClose} className="mt-3 block text-center text-sm link-underline">View full details</Link>
           </div>
         </div>
       </div>

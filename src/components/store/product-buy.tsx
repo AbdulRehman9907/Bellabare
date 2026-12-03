@@ -27,7 +27,12 @@ export function ProductBuy({ product, lowStock }: Props) {
   useEffect(() => {
     const el = buttonRef.current;
     if (!el) return;
-    const onScroll = () => setShowBar(el.getBoundingClientRect().bottom < 0);
+    // It hides again at the footer so it never covers the links there
+    const onScroll = () => {
+      const footer = document.querySelector("footer");
+      const atFooter = !!footer && footer.getBoundingClientRect().top < window.innerHeight;
+      setShowBar(el.getBoundingClientRect().bottom < 0 && !atFooter);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -102,7 +107,7 @@ export function ProductBuy({ product, lowStock }: Props) {
       </p>
 
       {/* Mobile sticky add bar (sits above the bottom nav) */}
-      <div className={cn("fixed inset-x-0 bottom-[57px] z-30 flex items-center gap-3 border-t border-line bg-paper px-4 py-3 transition-transform md:hidden", showBar ? "translate-y-0" : "translate-y-[150%]")}>
+      <div className={cn("fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 flex items-center gap-3 border-t border-line bg-paper px-4 py-3 transition-transform md:hidden", showBar ? "translate-y-0" : "translate-y-[150%]")}>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{product.name}</p>
           <p className="text-xs text-muted">{price(product.price)}{size && `, size ${size}`}</p>

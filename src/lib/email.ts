@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
+import { after } from "next/server";
 
 /**
  * Same delivery chain as Aura: Brevo HTTP API → Resend API → SMTP (nodemailer).
@@ -17,8 +18,13 @@ async function viaBrevo(m: Mail) {
     method: "POST",
     headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json" },
     body: JSON.stringify({ sender: { name: FROM_NAME, email: FROM_ADDR }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+    signal: AbortSignal.timeout(8000),
   });
-  if (!res.ok) throw new Error(`Brevo ${res.status}`);
+  if (!res.ok) {
+    // Brevo's short error code (e.g. "unauthorized") makes setup problems visible in the logs
+    const { code = "" } = (await res.json().catch(() => ({}))) as { code?: string };
+    throw new Error(`Brevo ${res.status} ${code}`);
+  }
   return true;
 }
 
@@ -28,6 +34,7 @@ async function viaResend(m: Mail) {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+    signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}`);
   return true;
@@ -61,20 +68,20 @@ export async function sendEmail(m: Mail) {
   return false;
 }
 
-/** Fire-and-forget so slow providers never block a request. */
+/** Sends after the response. `after` keeps the Vercel function alive until the email has gone out. */
 export function sendEmailLater(m: Mail) {
-  void sendEmail(m).catch((e) => console.error("[email] send failed", e));
+  after(() => sendEmail(m).catch((e) => console.error("[email] send failed", e)));
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 function layout(title: string, body: string) {
-  return `<!doctype html><html><body style="margin:0;background:#f7f3ee;font-family:Helvetica,Arial,sans-serif;color:#1c1a17">
+  return `<!doctype html><html><body style="margin:0;background:#f6f4f3;font-family:Helvetica,Arial,sans-serif;color:#2b1a25">
   <div style="max-width:520px;margin:0 auto;padding:40px 24px">
     <p style="font-family:Georgia,serif;font-size:28px;margin:0 0 32px">Bellabare</p>
     <h1 style="font-size:20px;font-weight:600;margin:0 0 16px">${esc(title)}</h1>
     ${body}
-    <p style="margin-top:40px;font-size:12px;color:#6e675e">Bellabare · Discreet packaging on every order</p>
+    <p style="margin-top:40px;font-size:12px;color:#71656b">Bellabare · Discreet packaging on every order</p>
   </div></body></html>`;
 }
 
@@ -84,8 +91,8 @@ export const templates = {
       subject: `${code} is your Bellabare verification code`,
       text: `Hi ${name}, your Bellabare verification code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this email.`,
       html: layout("Verify your email", `<p>Hi ${esc(name)}, use this code to finish creating your account:</p>
-        <p style="font-size:32px;letter-spacing:8px;font-weight:600;background:#fff;border:1px solid #ddd4c8;padding:16px;text-align:center">${code}</p>
-        <p style="font-size:13px;color:#6e675e">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
+        <p style="font-size:32px;letter-spacing:8px;font-weight:600;background:#fff;border:1px solid #e0dcdb;padding:16px;text-align:center">${code}</p>
+        <p style="font-size:13px;color:#71656b">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
     };
   },
   reset(name: string, url: string) {
@@ -93,8 +100,8 @@ export const templates = {
       subject: "Reset your Bellabare password",
       text: `Hi ${name}, reset your password here (valid for 30 minutes): ${url}`,
       html: layout("Reset your password", `<p>Hi ${esc(name)}, click below to choose a new password. The link is valid for 30 minutes.</p>
-        <p><a href="${esc(url)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">Reset password</a></p>
-        <p style="font-size:13px;color:#6e675e">If you didn't ask for this, no action is needed.</p>`),
+        <p><a href="${esc(url)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Reset password</a></p>
+        <p style="font-size:13px;color:#71656b">If you didn't ask for this, no action is needed.</p>`),
     };
   },
   orderPlaced(o: { name: string; number: number; total: string; trackUrl: string }) {
@@ -103,7 +110,7 @@ export const templates = {
       text: `Thanks ${o.name}! We've received order BB-${o.number} (${o.total}, cash on delivery). Track it: ${o.trackUrl}`,
       html: layout(`Thank you, ${o.name}`, `<p>We've received your order <strong>BB-${o.number}</strong>. Total due on delivery: <strong>${esc(o.total)}</strong>.</p>
         <p>We'll call to confirm before dispatch.</p>
-        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">Track your order</a></p>`),
+        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">Track your order</a></p>`),
     };
   },
   orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string }) {
@@ -112,7 +119,7 @@ export const templates = {
       subject: `Order BB-${o.number} is ${o.status.toLowerCase()}`,
       text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking ? `Tracking: ${o.tracking}. ` : ""}Track: ${o.trackUrl}`,
       html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}
-        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#1c1a17;color:#f7f3ee;padding:12px 24px;text-decoration:none">View order</a></p>`),
+        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
     };
   },
 };

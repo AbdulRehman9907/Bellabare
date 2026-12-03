@@ -31,6 +31,17 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
   }, [pathname]);
 
   useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false);
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [menu]);
+
+  useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -69,7 +80,7 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
       )}
       <header className={cn("sticky top-0 z-40 border-b bg-paper transition-colors", scrolled ? "border-line" : "border-transparent")}>
         <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-6 px-4 md:px-8">
-          <button className="-ml-1 p-1 xl:hidden" onClick={() => setMenu(true)} aria-label="Open menu">
+          <button className="-ml-2.5 p-2.5 xl:hidden" onClick={() => setMenu(true)} aria-label="Open menu">
             <Menu size={22} strokeWidth={1.5} />
           </button>
 
@@ -115,9 +126,10 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
           <div className="absolute inset-y-0 left-0 flex w-[86%] max-w-sm flex-col bg-paper animate-[slide-in-left_.25s_ease-out]">
             <div className="flex h-16 items-center justify-between border-b border-line px-5">
               <Logo className="h-6" />
-              <button onClick={() => setMenu(false)} aria-label="Close menu"><X size={22} strokeWidth={1.5} /></button>
+              <button onClick={() => setMenu(false)} className="-mr-2 p-2" aria-label="Close menu"><X size={22} strokeWidth={1.5} /></button>
             </div>
-            <nav className="flex flex-col overflow-y-auto px-5 py-4">
+            {/* Close on tap: categories share the /shop path, so a path change alone can't be relied on */}
+            <nav onClick={(e) => (e.target as Element).closest("a") && setMenu(false)} className="flex flex-col overflow-y-auto px-5 py-4">
               <Link href="/shop" className="border-b border-line py-3.5 text-[15px]">Shop all</Link>
               {categories.map((c) => (
                 <Link key={c.slug} href={`/shop?category=${c.slug}`} className="border-b border-line py-3.5 text-[15px]">{c.name}</Link>

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { deleteCategory, moveCategory, saveCategory, toggleCategory, uploadImages } from "@/app/admin/actions";
+import { uploadPhotos } from "@/lib/shrink-image";
 import { cn } from "@/lib/utils";
 
 type Cat = { id: string; name: string; slug: string; description: string; image: string; isActive: boolean; showInMenu: boolean; count: number };
@@ -29,6 +30,7 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
   const [editing, setEditing] = useState<Cat | null>(null);
   const [state, action, saving] = useActionState(saveCategory, null);
   const [image, setImage] = useState("");
+  const [uploadError, setUploadError] = useState("");
   const [formKey, setFormKey] = useState(0);
   const [deleteError, setDeleteError] = useState("");
   const [busy, start] = useTransition();
@@ -131,16 +133,16 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const fd = new FormData();
-                fd.append("files", file);
                 start(async () => {
-                  const res = await uploadImages(fd);
+                  const res = await uploadPhotos([file], uploadImages);
                   if (res.urls[0]) setImage(res.urls[0]);
+                  setUploadError(res.error ?? "");
                 });
               }}
               className="block w-full text-xs file:mr-3 file:border file:border-line file:bg-white file:px-3 file:py-1.5 file:text-xs"
             />
           </div>
+          {uploadError && <p className="text-sm text-wine">{uploadError}</p>}
           {state?.error && <p className="text-sm text-wine">{state.error}</p>}
           {state?.ok && <p className="text-sm text-olive">{state.message}</p>}
           <button disabled={saving || busy} className="btn-dark h-10 w-full">{saving ? "Saving…" : editing ? "Update category" : "Create category"}</button>

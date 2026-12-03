@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { db } from "@/lib/db";
-import { getSettings, getStorefront } from "@/lib/settings";
-import { cardSelect, toCard } from "@/lib/catalog";
+import { Suspense } from "react";
+import { cachedCategories, cachedSettings, cachedStorefront, shopProducts } from "@/lib/store-data";
+import { PageSkeleton } from "@/components/store/skeletons";
+import { toCard } from "@/lib/catalog";
 import { ProductCard } from "@/components/store/product-card";
 import { SortSelect } from "@/components/store/sort-select";
 import { cn } from "@/lib/utils";
@@ -15,10 +16,19 @@ const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "32B", "34B", "34C", "36C", "36
 
 export default async function ShopPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
+  // Keyed by filters, so switching category shows the placeholder instead of the old products
+  return (
+    <Suspense key={JSON.stringify(sp)} fallback={<PageSkeleton />}>
+      <ShopContent sp={sp} />
+    </Suspense>
+  );
+}
+
+async function ShopContent({ sp }: { sp: SP }) {
   const [settings, sf, categories] = await Promise.all([
-    getSettings(),
-    getStorefront(),
-    db.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" } }),
+    cachedSettings(),
+    cachedStorefront(),
+    cachedCategories(),
   ]);
   const current = categories.find((c) => c.slug === sp.category);
 
@@ -39,7 +49,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             ? [{ rating: "desc" }, { numReviews: "desc" }]
           : [{ createdAt: "desc" }];
 
-  const products = await db.product.findMany({ where, orderBy, select: cardSelect });
+  const products = await shopProducts(where, orderBy, !sp.q);
 
   const href = (patch: Partial<SP>) => {
     const next = { ...sp, ...patch };

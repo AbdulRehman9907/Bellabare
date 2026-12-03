@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { db } from "@/lib/db";
-import { getSettings, getStorefront } from "@/lib/settings";
-import { cardSelect, toCard } from "@/lib/catalog";
+import { cachedCard, cachedCategories, cachedHome, cachedSettings, cachedStorefront } from "@/lib/store-data";
+import { toCard } from "@/lib/catalog";
 import { isDealLive } from "@/lib/pricing";
 import { ProductCard } from "@/components/store/product-card";
 import { Countdown } from "@/components/store/deal-countdown";
@@ -19,14 +18,11 @@ function sizeRun(rows: { sizes: string }[]) {
 }
 
 export default async function HomePage() {
-  const [settings, sf, categories, featured, latest, reviews, sizeRows] = await Promise.all([
-    getSettings(),
-    getStorefront(),
-    db.category.findMany({ where: { isActive: true }, orderBy: { sortOrder: "asc" }, include: { _count: { select: { products: { where: { active: true } } } } } }),
-    db.product.findMany({ where: { active: true, featured: true }, select: { ...cardSelect, category: { select: { name: true, slug: true } } }, take: 8, orderBy: { updatedAt: "desc" } }),
-    db.product.findMany({ where: { active: true }, select: cardSelect, take: 4, orderBy: { createdAt: "desc" } }),
-    db.review.findMany({ where: { approved: true, rating: 5 }, orderBy: { createdAt: "desc" }, take: 3, include: { product: { select: { name: true, slug: true } } } }),
-    db.product.findMany({ where: { active: true, stock: { gt: 0 } }, select: { sizes: true } }),
+  const [settings, sf, categories, { featured, latest, reviews, sizeRows }] = await Promise.all([
+    cachedSettings(),
+    cachedStorefront(),
+    cachedCategories(),
+    cachedHome(),
   ]);
 
   const heroProduct = featured.find((p) => p.category.slug === "sets") ?? featured[0];
@@ -36,7 +32,7 @@ export default async function HomePage() {
   const sizes = sizeRun(sizeRows);
 
   const dealLive = isDealLive(sf.deal);
-  const dealProduct = dealLive ? await db.product.findFirst({ where: { id: sf.deal.productId, active: true }, select: cardSelect }) : null;
+  const dealProduct = dealLive ? await cachedCard(sf.deal.productId) : null;
   const c = settings.currency;
   const headline = [sf.hero.title, sf.hero.highlight].filter(Boolean).join(" ");
 
