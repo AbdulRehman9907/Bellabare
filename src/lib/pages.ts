@@ -9,15 +9,18 @@ export type QA = { q: string; a: string };
 export type QuickLink = { label: string; href: string };
 export type PolicySection = { title: string; text: string };
 export type Policy = { title: string; sections: PolicySection[] };
+/** A size guide part: text, plus an optional table typed as lines with cells split by | (first line is the header) */
+export type GuideSection = { title: string; text: string; table: string };
 export const POLICY_KEYS = ["shipping", "returns", "privacy", "terms"] as const;
 export type PolicyKey = (typeof POLICY_KEYS)[number];
 
 export type Pages = {
-  help: { title: string; intro: string; hours: string; links: QuickLink[]; faqTitle: string; faq: QA[] };
+  help: { title: string; intro: string; hours: string; links: QuickLink[]; faqTitle: string; faq: QA[]; topics: string[] };
   policies: Record<PolicyKey, Policy>;
+  sizeGuide: { title: string; intro: string; sections: GuideSection[] };
 };
 
-export const LIMITS = { title: 80, intro: 300, hours: 80, q: 150, a: 1000, label: 30, href: 200, sectionTitle: 80, text: 1500, items: 15, links: 6 };
+export const LIMITS = { title: 80, intro: 300, hours: 80, q: 150, a: 1000, label: 30, href: 200, sectionTitle: 80, text: 1500, items: 15, links: 6, topic: 40, topics: 10, table: 4000 };
 
 export const PLACEHOLDERS: [string, string][] = [
   ["{storeName}", "your store name"],
@@ -47,6 +50,36 @@ export const DEFAULT_PAGES: Pages = {
       { q: "Can I exchange underwear?", a: "Bras, nightwear and loungewear can be exchanged if unworn with tags. For hygiene, briefs can only be exchanged with the hygiene seal intact." },
       { q: "How do I find my bra size?", a: "Use our size guide: measure under your bust and around the fullest part. Still unsure? Message us with both numbers and we'll help." },
       { q: "Do you deliver everywhere in Pakistan?", a: "Yes, nationwide with cash on delivery. Major cities usually receive orders in 2–3 working days." },
+    ],
+    topics: ["Order question", "Size & fit help", "Exchange or return", "Delivery", "Product question", "Something else"],
+  },
+  sizeGuide: {
+    title: "Size guide",
+    intro: "All measurements are in centimetres. Measure over your body, not over clothing, keeping the tape level and snug.",
+    sections: [
+      {
+        title: "Bras",
+        text: `Underbust: measure around your ribcage directly under the bust. This gives your band size.
+Bust: measure around the fullest part of your bust, then find the cup in your band's row.`,
+        table: `Band | Underbust | Cup B | Cup C | Cup D
+30 | 63–67 | B 79–81 | C 81–83 | D 83–85
+32 | 68–72 | B 84–86 | C 86–88 | D 88–90
+34 | 73–77 | B 89–91 | C 91–93 | D 93–95
+36 | 78–82 | B 94–96 | C 96–98 | D 98–100
+38 | 83–87 | B 99–101 | C 101–103 | D 103–105
+40 | 88–92 | B 104–106 | C 106–108 | D 108–110`,
+      },
+      {
+        title: "Briefs, nightwear & loungewear",
+        text: "",
+        table: `Size | UK | Bust | Waist | Hips
+XS | 6 | 78–82 | 60–64 | 86–90
+S | 8 | 83–87 | 65–69 | 91–95
+M | 10 | 88–92 | 70–74 | 96–100
+L | 12 | 93–97 | 75–79 | 101–105
+XL | 14 | 98–103 | 80–85 | 106–111
+XXL | 16 | 104–109 | 86–91 | 112–117`,
+      },
     ],
   },
   policies: {
@@ -118,7 +151,11 @@ export function cleanPages(raw: unknown): Pages {
       const q = str(x.q, LIMITS.q);
       return q ? { q, a: str(x.a, LIMITS.a) } : null;
     }) : d.help.faq,
+    topics: "topics" in h
+      ? [...new Set((Array.isArray(h.topics) ? h.topics : []).map((t) => str(t, LIMITS.topic).replace(/\s+/g, " ")).filter(Boolean))].slice(0, LIMITS.topics)
+      : d.help.topics,
   };
+  if (!help.topics.length) help.topics = d.help.topics;
   const saved = (r.policies ?? {}) as Record<string, Record<string, unknown> | undefined>;
   const policies = Object.fromEntries(POLICY_KEYS.map((k) => {
     const p = saved[k];
@@ -132,7 +169,25 @@ export function cleanPages(raw: unknown): Pages {
       }),
     }];
   })) as Record<PolicyKey, Policy>;
-  return { help, policies };
+  const g = (r.sizeGuide ?? null) as Record<string, unknown> | null;
+  const sizeGuide: Pages["sizeGuide"] = g && typeof g === "object"
+    ? {
+        title: str(g.title, LIMITS.title) || d.sizeGuide.title,
+        intro: str(g.intro, LIMITS.intro),
+        sections: list(g.sections, LIMITS.items, (x) => {
+          const title = str(x.title, LIMITS.sectionTitle);
+          const text = str(x.text, LIMITS.text);
+          const table = str(x.table, LIMITS.table);
+          return title || text || table ? { title, text, table } : null;
+        }),
+      }
+    : d.sizeGuide;
+  return { help, policies, sizeGuide };
+}
+
+/** Splits a typed table into rows of cells: one row per line, cells split by | */
+export function tableRows(table: string): string[][] {
+  return table.split(/\r?\n/).map((line) => line.split("|").map((c) => c.trim())).filter((r) => r.some(Boolean)).slice(0, 40).map((r) => r.slice(0, 8));
 }
 
 export async function getPages(): Promise<Pages> {

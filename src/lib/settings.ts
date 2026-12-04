@@ -51,6 +51,8 @@ export type Storefront = {
   trust: string[];
   /** The size band: hide it, turn off the moving fabric, or pick the sizes by hand (empty = from stock) */
   sizeRun: { show: boolean; satin: boolean; bras: string; letters: string };
+  /** The chat button in the corner of the store; number in international form, digits only */
+  whatsapp: { show: boolean; number: string; message: string };
   dealButton: string;
   text: HomeText;
 };
@@ -75,6 +77,7 @@ export const DEFAULT_STOREFRONT: Storefront = {
   deal: { active: false, productId: "", price: 0, endsAt: "", title: "Deal of the day" },
   trust: ["Cash on delivery nationwide", "Discreet, unbranded packaging", "7-day easy exchange", "Sizes 32B–40D & XS–XXL"],
   sizeRun: { show: true, satin: true, bras: "", letters: "" },
+  whatsapp: { show: false, number: "", message: "Hi! I have a question about your store." },
   dealButton: "Shop the deal",
   text: homeText(),
 };
@@ -93,6 +96,7 @@ export async function getStorefront(): Promise<Storefront> {
     text: homeText(saved.text),
     deal: { ...DEFAULT_STOREFRONT.deal, ...saved.deal },
     sizeRun: { ...DEFAULT_STOREFRONT.sizeRun, ...saved.sizeRun },
+    whatsapp: { ...DEFAULT_STOREFRONT.whatsapp, ...saved.whatsapp },
   };
 }
 

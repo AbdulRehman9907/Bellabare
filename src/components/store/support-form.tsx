@@ -3,10 +3,9 @@
 import { useActionState } from "react";
 import { Check } from "lucide-react";
 import { sendSupport } from "@/app/(store)/actions";
-import { SUPPORT_TOPICS } from "@/lib/support-topics";
 import { Trap } from "./trap";
 
-export function SupportForm({ defaults }: { defaults: { name: string; email: string; phone: string } | null }) {
+export function SupportForm({ defaults, topics }: { defaults: { name: string; email: string; phone: string } | null; topics: string[] }) {
   const [state, action, pending] = useActionState(sendSupport, null);
   if (state?.ok) {
     return (
@@ -28,7 +27,7 @@ export function SupportForm({ defaults }: { defaults: { name: string; email: str
       <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-medium">Topic *</span>
         <select name="subject" required className="field" defaultValue="">
           <option value="" disabled>Choose a topic…</option>
-          {SUPPORT_TOPICS.map((s) => <option key={s}>{s}</option>)}
+          {topics.map((s) => <option key={s}>{s}</option>)}
         </select>
       </label>
       <label className="sm:col-span-2"><span className="mb-1.5 block text-xs font-medium">Message *</span><textarea name="message" required minLength={10} maxLength={3000} rows={6} className="field" /></label>

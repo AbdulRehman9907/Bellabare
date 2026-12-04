@@ -7,9 +7,9 @@ import { Search, X } from "lucide-react";
 import { searchProducts, type SearchHit } from "@/app/(store)/search-actions";
 import { useStoreInfo } from "./store-context";
 
-const SUGGESTIONS = ["Bralette", "Seamless", "Satin", "Boxer briefs", "Pyjama set", "Socks"];
 
-export function SearchModal({ open, onClose, categories }: { open: boolean; onClose: () => void; categories: { name: string; slug: string }[] }) {
+export function SearchModal({ open, onClose, categories, hint, ideas }: { open: boolean; onClose: () => void; categories: { name: string; slug: string }[]; hint: string; ideas: string }) {
+  const suggestions = ideas.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 8);
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [pending, start] = useTransition();
@@ -60,7 +60,7 @@ export function SearchModal({ open, onClose, categories }: { open: boolean; onCl
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search bras, nightwear, socks…"
+            placeholder={hint}
             className="h-16 flex-1 bg-transparent text-lg outline-none placeholder:text-muted"
           />
           {pending && <span className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-ink" />}
@@ -70,14 +70,14 @@ export function SearchModal({ open, onClose, categories }: { open: boolean; onCl
         <div className="max-h-[70vh] overflow-y-auto p-5">
           {q.trim().length < 2 ? (
             <div className="grid gap-8 sm:grid-cols-2">
-              <div>
+              {suggestions.length > 0 && <div>
                 <p className="label mb-3 text-muted">Popular</p>
                 <div className="flex flex-wrap gap-2">
-                  {SUGGESTIONS.map((s) => (
+                  {suggestions.map((s) => (
                     <button key={s} onClick={() => setQ(s)} className="rounded-full border border-line bg-white px-3.5 py-1.5 text-sm hover:border-ink">{s}</button>
                   ))}
                 </div>
-              </div>
+              </div>}
               <div>
                 <p className="label mb-3 text-muted">Categories</p>
                 <ul className="grid grid-cols-2 gap-y-2 text-sm">

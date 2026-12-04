@@ -14,7 +14,7 @@ type Applied = { code: string; discount: number; freeShipping: boolean; label: s
 
 const CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad"];
 
-export function CheckoutForm({ user }: { user: User }) {
+export function CheckoutForm({ user, note }: { user: User; note: string }) {
   const { items, subtotal, clear, ready } = useCart();
   const { price, shippingFee, freeShippingOver } = useStoreInfo();
   const [error, setError] = useState("");
@@ -128,7 +128,7 @@ export function CheckoutForm({ user }: { user: User }) {
               Cash on delivery
               <span className="ml-auto text-xs text-muted">Pay when it arrives</span>
             </div>
-            <p className="mt-2 text-xs text-muted">We&apos;ll call to confirm your order before it&apos;s dispatched in plain packaging.</p>
+            {note && <p className="mt-2 text-xs text-muted">{note}</p>}
           </section>
         </div>
 

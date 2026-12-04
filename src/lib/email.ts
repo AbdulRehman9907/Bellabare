@@ -82,7 +82,7 @@ function layout(title: string, body: string) {
     <p style="font-family:Georgia,serif;font-size:28px;margin:0 0 32px">Bellabare</p>
     <h1 style="font-size:20px;font-weight:600;margin:0 0 16px">${esc(title)}</h1>
     ${body}
-    <p style="margin-top:40px;font-size:12px;color:#71656b">Bellabare · Discreet packaging on every order</p>
+    <p style="margin-top:40px;font-size:12px;color:#71656b">Bellabare</p>
   </div></body></html>`;
 }
 

@@ -32,3 +32,26 @@ describe("editable pages", () => {
     expect(fillIn("Email {email} within {returnDays} days. {deliveryCharges} {nope}", s)).toBe("Email a@b.co within 7 days. Delivery is free on every order. {nope}");
   });
 });
+
+describe("size guide tables and support topics", () => {
+  it("reads a typed table and skips blank lines", async () => {
+    const { tableRows } = await import("@/lib/pages");
+    expect(tableRows("Size | Chest\n\nS | 38\r\nM | 40 ")).toEqual([["Size", "Chest"], ["S", "38"], ["M", "40"]]);
+    expect(tableRows("")).toEqual([]);
+  });
+  it("keeps edited topics and never ends up with none", () => {
+    expect(cleanPages({ help: { topics: ["Fabric question", " Fabric question ", "", "Other"] } }).help.topics).toEqual(["Fabric question", "Other"]);
+    expect(cleanPages({ help: { topics: [] } }).help.topics).toEqual(DEFAULT_PAGES.help.topics);
+  });
+});
+
+describe("whatsapp numbers", () => {
+  it("turns local numbers into the international form", async () => {
+    const { whatsappNumber } = await import("@/lib/input");
+    expect(whatsappNumber("0300 1234567")).toBe("923001234567");
+    expect(whatsappNumber("+92 300-1234567")).toBe("923001234567");
+    expect(whatsappNumber("0092 3001234567")).toBe("923001234567");
+    expect(whatsappNumber("12345")).toBe("");
+    expect(whatsappNumber("javascript:alert(1)")).toBe("");
+  });
+});

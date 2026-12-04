@@ -13,9 +13,10 @@ import { limitSoft } from "@/lib/rate-limit";
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const slug = param((await searchParams).category);
   const current = slug ? (await cachedCategories()).find((c) => c.slug === slug) : undefined;
+  const { text } = await cachedStorefront();
   return current
-    ? { title: current.name, description: `Shop ${current.name.toLowerCase()} at Bellabare. Soft fabrics, honest sizing, discreet packaging and cash on delivery across Pakistan.`, alternates: { canonical: `/shop?category=${current.slug}` } }
-    : { title: "Shop all", description: "Bras, briefs, lingerie sets, nightwear, loungewear and everyday basics. Discreet packaging and cash on delivery across Pakistan.", alternates: { canonical: "/shop" } };
+    ? { title: current.name, description: current.description || `Shop ${current.name} online. ${text.shopDescription}`.slice(0, 300), alternates: { canonical: `/shop?category=${current.slug}` } }
+    : { title: text.menuShopAll, description: text.shopDescription, alternates: { canonical: "/shop" } };
 }
 
 type SP = { category?: string; q?: string; sort?: string; sale?: string; size?: string };

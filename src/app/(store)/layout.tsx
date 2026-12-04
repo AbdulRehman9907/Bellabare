@@ -11,6 +11,7 @@ import { Footer } from "@/components/store/footer";
 import { StoreInfoProvider } from "@/components/store/store-context";
 import { WishlistDrawer, WishlistProvider } from "@/components/store/wishlist";
 import { ToastProvider } from "@/components/toast";
+import { WhatsAppButton } from "@/components/store/whatsapp-button";
 
 export const dynamic = "force-dynamic";
 
@@ -36,9 +37,10 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               Skip to content
             </a>
             <Suspense><NavProgress /></Suspense>
-            <Header categories={categories} promo={promo} userName={user?.name ?? null} menuText={{ shopAll: storefront.text.menuShopAll, sale: storefront.text.menuSale, account: storefront.text.menuAccount, track: storefront.text.menuTrack, help: storefront.text.menuHelp }} />
+            <Header categories={categories} promo={promo} userName={user?.name ?? null} menuText={{ shopAll: storefront.text.menuShopAll, sale: storefront.text.menuSale, account: storefront.text.menuAccount, track: storefront.text.menuTrack, help: storefront.text.menuHelp, searchHint: storefront.text.searchHint, searchIdeas: storefront.text.searchIdeas }} />
             <main id="main">{children}</main>
             <Footer categories={categories} settings={settings} text={storefront.text} />
+            {storefront.whatsapp.show && <WhatsAppButton number={storefront.whatsapp.number} message={storefront.whatsapp.message} />}
             <CartDrawer />
             <WishlistDrawer />
           </WishlistProvider>

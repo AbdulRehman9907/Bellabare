@@ -54,6 +54,14 @@ export const sizeLabel = (v: unknown) => {
 export const sizeList = (v: unknown, max = 20) =>
   [...new Set(tidy(v).split(",").map((x) => sizeLabel(x.toUpperCase().replace(/ONE SIZE/, "One Size"))).filter(Boolean))].slice(0, max).join(",");
 
+/** A WhatsApp number in the form wa.me needs: digits only, Pakistani 03xx numbers become 923xx. "" if it can't be one. */
+export const whatsappNumber = (v: unknown) => {
+  let d = tidy(v).replace(/\D/g, "");
+  if (/^03\d{9}$/.test(d)) d = `92${d.slice(1)}`;
+  if (d.startsWith("00")) d = d.slice(2);
+  return /^\d{10,15}$/.test(d) ? d : "";
+};
+
 export const isBot = (f: FormData) => tidy(f.get("leave_empty")).trim() !== "";
 
 export const removeLinks = (value: string) => value.replace(/(?:https?:\/\/|www\.)\S+/gi, "[link removed]");

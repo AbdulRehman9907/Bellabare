@@ -7,8 +7,8 @@ import { LIMITS, PLACEHOLDERS, POLICY_KEYS, type Pages, type PolicyKey } from "@
 import { cn } from "@/lib/utils";
 import { useToast } from "../toast";
 
-type Tab = "help" | PolicyKey;
-const PUBLIC_URL: Record<Tab, string> = { help: "/support", shipping: "/policies/shipping", returns: "/policies/returns", privacy: "/policies/privacy", terms: "/policies/terms" };
+type Tab = "help" | "sizeGuide" | PolicyKey;
+const PUBLIC_URL: Record<Tab, string> = { help: "/support", sizeGuide: "/size-guide", shipping: "/policies/shipping", returns: "/policies/returns", privacy: "/policies/privacy", terms: "/policies/terms" };
 
 function Box({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
   return (
@@ -65,7 +65,9 @@ export function PagesForm({ initial }: { initial: Pages }) {
   const setPolicy = (k: PolicyKey, patch: Partial<Pages["policies"][PolicyKey]>) =>
     setPages((p) => ({ ...p, policies: { ...p.policies, [k]: { ...p.policies[k], ...patch } } }));
 
-  const tabs: [Tab, string][] = [["help", "Help & contact"], ...POLICY_KEYS.map((k) => [k, pages.policies[k].title || k] as [Tab, string])];
+  const guide = pages.sizeGuide;
+  const setGuide = (patch: Partial<Pages["sizeGuide"]>) => setPages((p) => ({ ...p, sizeGuide: { ...p.sizeGuide, ...patch } }));
+  const tabs: [Tab, string][] = [["help", "Help & contact"], ["sizeGuide", guide.title || "Size guide"], ...POLICY_KEYS.map((k) => [k, pages.policies[k].title || k] as [Tab, string])];
   const placeholderHint = (
     <p className="text-xs leading-relaxed text-muted">
       Words in curly brackets are filled in from Settings, so they stay up to date:{" "}
@@ -134,7 +136,43 @@ export function PagesForm({ initial }: { initial: Pages }) {
             )}
             {placeholderHint}
           </Box>
+
+          <Box title="Message topics" desc="The choices in the Topic list on the message form. The last one is used if something odd is sent.">
+            {help.topics.map((t, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <input value={t} maxLength={LIMITS.topic} onChange={(e) => setHelp({ topics: help.topics.map((x, j) => (j === i ? e.target.value : x)) })} className="field flex-1" />
+                <RowTools i={i} count={help.topics.length} what="topic" onMove={(a, b) => setHelp({ topics: moved(help.topics, a, b) })} onRemove={() => setHelp({ topics: help.topics.filter((_, j) => j !== i) })} />
+              </div>
+            ))}
+            {help.topics.length < LIMITS.topics && (
+              <button type="button" onClick={() => setHelp({ topics: [...help.topics, ""] })} className="flex items-center gap-1 text-sm hover:text-wine"><Plus size={14} /> Add topic</button>
+            )}
+          </Box>
         </>
+      ) : tab === "sizeGuide" ? (
+        <Box title="Size guide" desc="Each part can have a heading, some text and a table. Remove every part you don't need.">
+          <Label text="Page title"><input value={guide.title} maxLength={LIMITS.title} onChange={(e) => setGuide({ title: e.target.value })} className="field" /></Label>
+          <Label text="Intro" hint="Optional. Shown under the title.">
+            <textarea rows={2} value={guide.intro} maxLength={LIMITS.intro} onChange={(e) => setGuide({ intro: e.target.value })} className="field" />
+          </Label>
+          {guide.sections.map((x, i) => (
+            <div key={i} className="rounded-md border border-line p-3">
+              <div className="flex items-start gap-2">
+                <div className="flex-1 space-y-2">
+                  <input value={x.title} maxLength={LIMITS.sectionTitle} placeholder="Heading, like Suit measurements" onChange={(e) => setGuide({ sections: guide.sections.map((y, j) => (j === i ? { ...y, title: e.target.value } : y)) })} className="field font-medium" />
+                  <textarea rows={3} value={x.text} maxLength={LIMITS.text} placeholder="Text (optional)" onChange={(e) => setGuide({ sections: guide.sections.map((y, j) => (j === i ? { ...y, text: e.target.value } : y)) })} className="field" />
+                  <Label text="Table (optional)" hint="One row per line. Split the boxes with |. The first line is the header, like: Size | Chest | Length">
+                    <textarea rows={5} value={x.table} maxLength={LIMITS.table} onChange={(e) => setGuide({ sections: guide.sections.map((y, j) => (j === i ? { ...y, table: e.target.value } : y)) })} className="field font-mono text-[13px]" />
+                  </Label>
+                </div>
+                <RowTools i={i} count={guide.sections.length} what="part" onMove={(a, b) => setGuide({ sections: moved(guide.sections, a, b) })} onRemove={() => setGuide({ sections: guide.sections.filter((_, j) => j !== i) })} />
+              </div>
+            </div>
+          ))}
+          {guide.sections.length < LIMITS.items && (
+            <button type="button" onClick={() => setGuide({ sections: [...guide.sections, { title: "", text: "", table: "" }] })} className="flex items-center gap-1 text-sm hover:text-wine"><Plus size={14} /> Add part</button>
+          )}
+        </Box>
       ) : (
         (() => {
           const k = tab;

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { oneLine, tidy } from "./input";
 import { PK_PHONE_RE, normalizePhone, passwordError } from "./security";
-import { SUPPORT_TOPICS } from "./support-topics";
 
 // Zod schemas for every public input (Aura used Zod + validateBody middleware the same way).
 
@@ -91,8 +90,8 @@ export const supportSchema = z.object({
   name: personName("Name", 80),
   email: emailSchema,
   phone: optionalPhone.optional().default(""),
-  // Anyone can type any email address here and our reply goes to it, so strangers can't choose the subject line
-  subject: requiredLine("Subject", 120).transform((v) => (SUPPORT_TOPICS.includes(v) ? v : "Something else")),
+  // Checked against the store's topic list in sendSupport (pickTopic), so strangers can't choose the subject line
+  subject: requiredLine("Subject", 120),
   orderRef: line(30).optional().default(""),
   message: required("Message", 3000).refine((v) => v.length >= 10, "Please tell us a little more (10+ characters)."),
 });

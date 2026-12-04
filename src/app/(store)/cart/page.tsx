@@ -61,7 +61,7 @@ export default function CartPage() {
               <div className="flex justify-between border-t border-line pt-3 text-base font-medium"><dt>Total</dt><dd>{price(subtotal + shipping)}</dd></div>
             </dl>
             <Link href="/checkout" className="btn-dark mt-6 w-full">Checkout</Link>
-            <p className="mt-4 text-center text-xs text-muted">Cash on delivery, in plain packaging</p>
+            <p className="mt-4 text-center text-xs text-muted">Cash on delivery across Pakistan</p>
           </aside>
         </div>
       )}

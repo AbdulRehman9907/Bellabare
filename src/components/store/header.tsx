@@ -14,7 +14,7 @@ import { Logo } from "@/components/logo";
 
 type NavCategory = { name: string; slug: string; showInMenu?: boolean };
 type Promo = { show: boolean; text: string; code: string };
-export type MenuText = { shopAll: string; sale: string; account: string; track: string; help: string };
+export type MenuText = { shopAll: string; sale: string; account: string; track: string; help: string; searchHint: string; searchIdeas: string };
 
 export function Header({ categories, promo, userName, menuText }: { categories: NavCategory[]; promo: Promo; userName: string | null; menuText: MenuText }) {
   const { count, setOpen, ready } = useCart();
@@ -118,7 +118,7 @@ export function Header({ categories, promo, userName, menuText }: { categories: 
         </div>
       </header>
 
-      <SearchModal open={search} onClose={closeSearch} categories={categories} />
+      <SearchModal open={search} onClose={closeSearch} categories={categories} hint={menuText.searchHint} ideas={menuText.searchIdeas} />
       <MobileNav onSearch={() => setSearch(true)} />
 
       {menu && (

@@ -9,7 +9,7 @@ export default async function PagesPage() {
   await requirePage("storefront");
   return (
     <>
-      <PageHeader title="Pages" description="Edit your help & contact page and your delivery, returns, privacy and terms pages. Changes go live immediately." />
+      <PageHeader title="Pages" description="Edit your help & contact page, size guide, and delivery, returns, privacy and terms pages. Changes go live immediately." />
       <PagesForm initial={await getPages()} />
     </>
   );

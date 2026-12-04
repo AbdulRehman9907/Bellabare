@@ -136,6 +136,12 @@ export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; prod
         <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="sizeRun_satin" defaultChecked={sf.sizeRun.satin} className="h-4 w-4 accent-[#1c1a17]" /> Moving fabric background</label>
       </Section>
 
+      <Section title="WhatsApp button" desc="A Chat on WhatsApp button in the corner of your store. Customers tap it to message you."
+        aside={<label className="flex items-center gap-2 text-xs">Show<input type="checkbox" name="wa_show" defaultChecked={sf.whatsapp.show} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
+        <Field label="WhatsApp number" hint="Like 03001234567 or +923001234567"><input name="wa_number" inputMode="tel" maxLength={20} defaultValue={sf.whatsapp.number ? `+${sf.whatsapp.number}` : ""} className="field" /></Field>
+        <Field label="First message" hint="Typed in for the customer, who can change it before sending."><input name="wa_message" maxLength={200} defaultValue={sf.whatsapp.message} className="field" /></Field>
+      </Section>
+
       <Section title="Trust strip" desc="Four short promises shown under the sizes.">
         {[0, 1, 2, 3].map((i) => (
           <Field key={i} label={`Point ${i + 1}`}><input name={`trust${i}`} maxLength={60} defaultValue={sf.trust[i] ?? ""} className="field" /></Field>

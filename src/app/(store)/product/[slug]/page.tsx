@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCustomer } from "@/lib/auth";
 import { cachedProduct, cachedSettings, cachedStorefront } from "@/lib/store-data";
+import { fillIn } from "@/lib/pages";
 import { toCard } from "@/lib/catalog";
 import { isDealLive, unitPrice } from "@/lib/pricing";
 import { ProductCard } from "@/components/store/product-card";
@@ -101,23 +102,26 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
                   <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-muted">{details.map((d) => <li key={d}>{d}</li>)}</ul>
                 </details>
               )}
-              <details className="group py-4">
-                <summary className="flex cursor-pointer items-center justify-between text-sm font-medium">
-                  Size & fit <span className="text-muted transition-transform group-open:rotate-45">+</span>
-                </summary>
-                <p className="mt-3 text-sm text-muted">
-                  True to size. Between sizes? Size up for briefs and loungewear. See our <Link href="/size-guide" className="link-underline text-ink">size guide</Link>.
-                </p>
-              </details>
-              <details className="group py-4">
-                <summary className="flex cursor-pointer items-center justify-between text-sm font-medium">
-                  Delivery & exchange <span className="text-muted transition-transform group-open:rotate-45">+</span>
-                </summary>
-                <p className="mt-3 text-sm text-muted">
-                  Delivered in {settings.deliveryTime} in discreet packaging. Cash on delivery available. Unworn items with tags can be exchanged within {settings.returnDays} days;
-                  briefs must have the hygiene seal intact. <Link href="/policies/returns" className="link-underline text-ink">Full policy</Link>
-                </p>
-              </details>
+              {sf.text.productFit && (
+                <details className="group py-4">
+                  <summary className="flex cursor-pointer items-center justify-between text-sm font-medium">
+                    Size & fit <span className="text-muted transition-transform group-open:rotate-45">+</span>
+                  </summary>
+                  <p className="mt-3 text-sm text-muted">
+                    {fillIn(sf.text.productFit, settings)} See our <Link href="/size-guide" className="link-underline text-ink">size guide</Link>.
+                  </p>
+                </details>
+              )}
+              {sf.text.productDelivery && (
+                <details className="group py-4">
+                  <summary className="flex cursor-pointer items-center justify-between text-sm font-medium">
+                    Delivery & exchange <span className="text-muted transition-transform group-open:rotate-45">+</span>
+                  </summary>
+                  <p className="mt-3 text-sm text-muted">
+                    {fillIn(sf.text.productDelivery, settings)} <Link href="/policies/returns" className="link-underline text-ink">Full policy</Link>
+                  </p>
+                </details>
+              )}
             </div>
             {product.sku && <p className="mt-4 text-xs text-muted">SKU {product.sku}</p>}
           </div>

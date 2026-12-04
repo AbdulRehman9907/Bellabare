@@ -7,6 +7,8 @@ import { STORE_TAG } from "@/lib/store-tag";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { forSale } from "@/lib/catalog";
+import { getPages } from "@/lib/pages";
+import { pickTopic } from "@/lib/support-topics";
 import { getCustomer } from "@/lib/auth";
 import { getSettings, getStorefront } from "@/lib/settings";
 import { couponDiscount, couponProblem, orderLabel, shippingFee, unitPrice } from "@/lib/pricing";
@@ -275,8 +277,9 @@ export async function sendSupport(_: Result, formData: FormData): Promise<Result
   const parsed = supportSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
   if (isBot(formData)) return { ok: true, message: "Message received. We usually reply within one working day." };
-  await db.supportMessage.create({ data: parsed.data });
-  alertSupport(parsed.data);
+  const data = { ...parsed.data, subject: pickTopic(parsed.data.subject, (await getPages()).help.topics) };
+  await db.supportMessage.create({ data });
+  alertSupport(data);
   revalidatePath("/admin", "layout");
   return { ok: true, message: "Message received. We usually reply within one working day." };
 }

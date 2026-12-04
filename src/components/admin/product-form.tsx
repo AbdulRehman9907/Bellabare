@@ -35,6 +35,7 @@ const SIZE_PRESETS = {
   Apparel: "XS,S,M,L,XL,XXL",
   Bras: "32B,34B,34C,36B,36C,36D,38C,38D",
   "One size": "One Size",
+  "No sizes": "",
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

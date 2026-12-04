@@ -48,7 +48,7 @@ export default async function SupportPage() {
           )}
         </div>
         <div className="md:col-span-7">
-          <SupportForm defaults={user ? { name: user.name, email: user.email, phone: user.phone } : null} />
+          <SupportForm defaults={user ? { name: user.name, email: user.email, phone: user.phone } : null} topics={h.topics} />
         </div>
       </div>
     </div>

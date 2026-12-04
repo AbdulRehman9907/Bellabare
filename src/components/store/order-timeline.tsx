@@ -5,8 +5,8 @@ import type { TrackedOrder } from "@/lib/tracked-order";
 const STEPS = [
   { key: "PENDING", label: "Order placed", desc: "We've received your order." },
   { key: "CONFIRMED", label: "Confirmed", desc: "We've confirmed it with you by phone." },
-  { key: "SHIPPED", label: "On its way", desc: "Handed to the courier in discreet packaging." },
-  { key: "DELIVERED", label: "Delivered", desc: "Enjoy — and let us know how it fits." },
+  { key: "SHIPPED", label: "On its way", desc: "Handed to the courier." },
+  { key: "DELIVERED", label: "Delivered", desc: "Enjoy, and let us know what you think." },
 ];
 
 export function OrderTimeline({ order, currency }: { order: TrackedOrder; currency: string }) {

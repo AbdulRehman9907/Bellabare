@@ -7,6 +7,26 @@ const line = (label: string, text: string, max = 80, extra: Partial<Line> = {}):
 
 const sections = [
   {
+    title: "Google and sharing",
+    desc: "How your store shows up in Google results and when a link is shared on WhatsApp or Facebook.",
+    lines: {
+      siteTagline: line("Tagline", "intimates, sleepwear and everyday basics", 70),
+      siteDescription: line("Description", "Bras, briefs, nightwear, loungewear and everyday basics. Made to be worn closest to you. Cash on delivery across Pakistan.", 200, { long: true }),
+      shopDescription: line("Shop page description", "Bras, briefs, lingerie sets, nightwear, loungewear and everyday basics. Discreet packaging and cash on delivery across Pakistan.", 200, { long: true }),
+    },
+  },
+  {
+    title: "Product, search and checkout",
+    desc: "Small notes shown on every product page, in search and at checkout. In the product notes, {deliveryTime} and {returnDays} are filled in from Settings.",
+    lines: {
+      productFit: line("Size & fit note", "True to size. Between sizes? Size up for briefs and loungewear.", 300, { long: true, optional: true }),
+      productDelivery: line("Delivery & exchange note", "Delivered in {deliveryTime} in discreet packaging. Cash on delivery available. Unworn items with tags can be exchanged within {returnDays} days; briefs must have the hygiene seal intact.", 400, { long: true, optional: true }),
+      searchHint: line("Search box hint", "Search bras, nightwear, socks…", 60),
+      searchIdeas: line("Search suggestions", "Bralette, Seamless, Satin, Boxer briefs, Pyjama set, Socks", 200, { optional: true }),
+      checkoutNote: line("Checkout note", "We'll call to confirm your order before it's dispatched in plain packaging.", 160, { optional: true }),
+    },
+  },
+  {
     title: "Menu",
     desc: "The words in the top menu and the phone menu. Your categories are listed automatically: hide or reorder them under Categories.",
     lines: {

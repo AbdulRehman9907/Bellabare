@@ -70,10 +70,12 @@ describe("names in emails", () => {
     for (const n of ["Ayesha Khan", "S.M. Raza", "Dr. Ali", "عائشہ", "Anne-Marie O'Neil"]) expect(reg(n), n).toBe(true);
     for (const n of ["https://evil.example", "www.evil.example", "evil.example/free", "a@evil.example", "<b>x</b>", "12345", " ", NUL]) expect(reg(n), n).toBe(false);
   });
-  it("support topics come from the list", () => {
+  it("support topics come from the list", async () => {
     const s = supportSchema.parse({ name: "Ali", email: "a@example.com", phone: "", subject: "Your account is locked, visit evil.com", orderRef: "", message: "hello hello" });
-    expect(s.subject).toBe("Something else");
-    expect(supportSchema.parse({ ...s, subject: "Delivery" }).subject).toBe("Delivery");
+    const { pickTopic } = await import("@/lib/support-topics");
+    const topics = ["Delivery", "Something else"];
+    expect(pickTopic(s.subject, topics)).toBe("Something else");
+    expect(pickTopic("Delivery", topics)).toBe("Delivery");
   });
 });
 
