@@ -10,6 +10,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "setup": "prisma db push && tsx prisma/seed.ts",
     "test": "vitest run",
+    "restore": "tsx scripts/restore.ts",
     "postinstall": "prisma generate",
     "vercel-build": "prisma generate && prisma db push --skip-generate && tsx prisma/seed-if-empty.ts && next build"
   },
