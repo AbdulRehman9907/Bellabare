@@ -21,7 +21,7 @@ export function OrderStatusSelect({ id, status, compact }: { id: string; status:
           if (res?.error) toast(res.error, { tone: "error" });
         });
       }}
-      className={cn("field capitalize", compact ? "h-9 w-36 text-xs md:h-8 md:w-32" : "h-10")}
+      className={cn("field capitalize", compact ? "h-9 w-36 text-base md:h-8 md:w-32 md:text-xs" : "h-10")}
     >
       {ORDER_STATUSES.map((s) => (
         <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>

@@ -19,7 +19,7 @@ export function SortSelect({ value }: { value: string }) {
           next.set("sort", e.target.value);
           start(() => router.push(`${pathname}?${next.toString()}`));
         }}
-        className="border-b border-ink bg-transparent py-1 pr-1 outline-none"
+        className="border-b border-ink bg-transparent py-1.5 pr-1 text-base outline-none md:text-sm"
       >
         <option value="new">Newest</option>
         <option value="featured">Bestsellers</option>

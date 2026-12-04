@@ -50,7 +50,7 @@ export function StockInput({ id, stock, low }: { id: string; stock: number; low:
       }}
       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       className={cn(
-        "h-8 w-20 rounded-md border bg-white px-2 text-sm tabular-nums outline-none focus:border-ink",
+        "h-9 w-20 rounded-md border bg-white px-2 text-base tabular-nums md:h-8 md:text-sm outline-none focus:border-ink",
         n === 0 ? "border-wine/40 text-wine" : n <= low ? "border-[#E0C88F] text-[#7A5A16]" : "border-line"
       )}
     />
