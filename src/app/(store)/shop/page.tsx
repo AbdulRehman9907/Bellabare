@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Suspense } from "react";
-import { cachedCategories, cachedSettings, cachedStorefront, shopProducts } from "@/lib/store-data";
+import { cachedCategories, cachedSettings, cachedSizeRows, cachedStorefront, shopProducts } from "@/lib/store-data";
 import { PageSkeleton } from "@/components/store/skeletons";
-import { forSale, toCard } from "@/lib/catalog";
+import { forSale, sizesIn, toCard } from "@/lib/catalog";
 import { ProductCard } from "@/components/store/product-card";
 import { SortSelect } from "@/components/store/sort-select";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,6 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 type SP = { category?: string; q?: string; sort?: string; sale?: string; size?: string };
 
 const SORTS = ["price-asc", "price-desc", "featured", "rating"];
-const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "32B", "34B", "34C", "36C", "36D", "One Size"];
 
 export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const raw = await searchParams;
@@ -37,12 +36,16 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
 }
 
 async function ShopContent({ sp }: { sp: SP }) {
-  const [settings, sf, categories] = await Promise.all([
+  const [settings, sf, categories, sizeRows] = await Promise.all([
     cachedSettings(),
     cachedStorefront(),
     cachedCategories(),
+    cachedSizeRows(),
   ]);
   const current = categories.find((c) => c.slug === sp.category);
+  // Only sizes your products actually come in (inside the chosen category, if there is one)
+  const sizes = sizesIn(current ? sizeRows.filter((r) => r.categoryId === current.id) : sizeRows);
+  if (sp.size && !sizes.includes(sp.size)) sizes.push(sp.size);
 
   const where: Prisma.ProductWhereInput = { ...forSale };
   if (current) where.categoryId = current.id;
@@ -109,11 +112,11 @@ async function ShopContent({ sp }: { sp: SP }) {
             <span className="text-muted transition-transform group-open:rotate-45">+</span>
           </summary>
           <div className="mt-4 space-y-6">
-            <FilterBody sp={sp} href={href} />
+            <FilterBody sp={sp} href={href} sizes={sizes} />
           </div>
         </details>
         <aside className="hidden space-y-8 md:block">
-          <FilterBody sp={sp} href={href} />
+          <FilterBody sp={sp} href={href} sizes={sizes} />
         </aside>
 
 
@@ -140,13 +143,13 @@ async function ShopContent({ sp }: { sp: SP }) {
   );
 }
 
-function FilterBody({ sp, href }: { sp: SP; href: (patch: Partial<SP>) => string }) {
+function FilterBody({ sp, href, sizes }: { sp: SP; href: (patch: Partial<SP>) => string; sizes: string[] }) {
   return (
     <>
-      <div>
+      {sizes.length > 0 && <div>
         <p className="label mb-3">Size</p>
         <div className="flex flex-wrap gap-1.5">
-          {(sp.size && !SIZES.includes(sp.size) ? [...SIZES, sp.size] : SIZES).map((s) => (
+          {sizes.map((s) => (
             <Link
               key={s}
               href={href({ size: sp.size === s ? undefined : s })}
@@ -156,7 +159,7 @@ function FilterBody({ sp, href }: { sp: SP; href: (patch: Partial<SP>) => string
             </Link>
           ))}
         </div>
-      </div>
+      </div>}
       <div>
         <p className="label mb-3">Offers</p>
         <Link href={href({ sale: sp.sale ? undefined : "1" })} className="flex items-center gap-2 text-sm">

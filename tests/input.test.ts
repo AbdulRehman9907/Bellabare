@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cut, firstName, isImageUrl, noLinks, oneLine, param, readDate, removeLinks, tidy, wholeNumber } from "@/lib/input";
 import { isLocalPath } from "@/lib/utils";
+import { sizesIn } from "@/lib/catalog";
 import { checkoutSchema, registerSchema, supportSchema } from "@/lib/validation";
 import { trackedOrder } from "@/lib/tracked-order";
 
@@ -132,5 +133,14 @@ describe("size lists", async () => {
     expect(sizeLabel("38D")).toBe("38D");
     expect(sizeLabel("x%")).toBe("");
     expect(sizeLabel("' OR 1=1")).toBe("");
+  });
+});
+
+describe("sizesIn", () => {
+  it("lists each size once, letters first, then numbers, then the rest", () => {
+    expect(sizesIn([{ sizes: "M,S,XL" }, { sizes: "34B,32C,S" }, { sizes: "Free size,36" }, { sizes: "" }])).toEqual(["S", "M", "XL", "32C", "34B", "36", "Free size"]);
+  });
+  it("is empty when no product has sizes", () => {
+    expect(sizesIn([{ sizes: "" }])).toEqual([]);
   });
 });

@@ -48,6 +48,13 @@ const cachedList = unstable_cache(listProducts, ["store-v1", "list"], opts);
 export const shopProducts = (where: Prisma.ProductWhereInput, orderBy: Prisma.ProductOrderByWithRelationInput[], cache: boolean) =>
   (cache ? cachedList : listProducts)(where, orderBy);
 
+/** Sizes of everything for sale, with its category, for the shop's size filter */
+export const cachedSizeRows = unstable_cache(
+  () => db.product.findMany({ where: forSale, select: { sizes: true, categoryId: true } }),
+  ["store-v1", "size-rows"],
+  opts
+);
+
 const cachedSlugs = unstable_cache(
   async () => (await db.product.findMany({ where: forSale, select: { slug: true } })).map((p) => p.slug),
   ["store-v1", "slugs"],
