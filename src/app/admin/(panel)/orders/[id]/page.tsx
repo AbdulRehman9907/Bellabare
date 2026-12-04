@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
+import { getSettings, getStorefront } from "@/lib/settings";
+import { siteUrl } from "@/lib/email";
+import { trackToken } from "@/lib/order-access";
+import { fillOrderMessage, whatsappLink } from "@/lib/order-message";
 import { formatPrice, ORDER_STATUSES } from "@/lib/utils";
 import { Card, CardHeader, StatusBadge } from "@/components/admin/ui";
 import { DeleteOrderButton, OrderStatusSelect } from "@/components/admin/order-status";
@@ -17,11 +20,15 @@ export const metadata = { title: "Order" };
 export default async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
   const me = await requirePage("orders");
   const { id } = await params;
-  const [order, settings] = await Promise.all([
+  const [order, settings, storefront] = await Promise.all([
     db.order.findUnique({ where: { id }, include: { items: { include: { product: { select: { slug: true, id: true } } } }, customer: { include: { _count: { select: { orders: true } } } } } }),
     getSettings(),
+    getStorefront(),
   ]);
   if (!order) notFound();
+  const ctx = { storeName: settings.storeName, currency: settings.currency, trackingLink: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}` };
+  const confirmLink = whatsappLink(order.phone, fillOrderMessage(storefront.text.waConfirm, order, ctx));
+  const shippedLink = order.trackingNumber ? whatsappLink(order.phone, fillOrderMessage(storefront.text.waShipped, order, ctx)) : null;
   const p = (n: number) => formatPrice(n, settings.currency);
   const finance = can(me.role, "finance.view");
   const profit = order.total - order.refundAmount - order.shipping - order.costTotal;
@@ -104,6 +111,24 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
               <p className="font-medium">{order.name}</p>
               <p><a href={`mailto:${order.email}`} className="text-muted hover:text-ink">{order.email}</a></p>
               <p><a href={`tel:${order.phone}`} className="text-muted hover:text-ink">{order.phone}</a></p>
+              {order.status !== "CANCELLED" && (
+                <div className="space-y-2 pt-3 print:hidden">
+                  {confirmLink ? (
+                    <>
+                      <a href={confirmLink} target="_blank" rel="noopener noreferrer" className={`${order.status === "PENDING" ? "btn-dark" : "btn-light"} h-10 w-full`}>
+                        <WhatsAppIcon /> Confirm on WhatsApp
+                      </a>
+                      {shippedLink && (
+                        <a href={shippedLink} target="_blank" rel="noopener noreferrer" className="btn-light h-10 w-full">
+                          <WhatsAppIcon /> Send tracking on WhatsApp
+                        </a>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted">This phone number can&apos;t be opened in WhatsApp. Call the customer instead.</p>
+                  )}
+                </div>
+              )}
               {can(me.role, "customers") ? (
                 <Link href={`/admin/customers?email=${encodeURIComponent(order.email)}`} className="block pt-2 text-xs text-muted hover:text-ink">{order.customer._count.orders} order{order.customer._count.orders === 1 ? "" : "s"} in total → history</Link>
               ) : (
@@ -124,5 +149,13 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         </div>
       </div>
     </>
+  );
+}
+
+function WhatsAppIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" />
+    </svg>
   );
 }

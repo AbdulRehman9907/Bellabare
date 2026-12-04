@@ -27,6 +27,14 @@ const sections = [
     },
   },
   {
+    title: "WhatsApp messages to customers",
+    desc: "Ready-made messages for the WhatsApp buttons on each order in Admin > Orders. You can still change them in WhatsApp before sending. Filled in for you: {name} {orderNumber} {total} {items} {address} {city} {storeName} {courier} {trackingNumber} {trackingLink}.",
+    lines: {
+      waConfirm: line("Confirm order message", "Hi {name}, thank you for your order {orderNumber} from {storeName}. {items}. Total {total}, cash on delivery, to {address}, {city}. Please reply YES to confirm and we'll send it out.", 600, { long: true }),
+      waShipped: line("Order sent message", "Hi {name}, your {storeName} order {orderNumber} is on its way with {courier}. Tracking number: {trackingNumber}. Track it here: {trackingLink}", 600, { long: true }),
+    },
+  },
+  {
     title: "Menu",
     desc: "The words in the top menu and the phone menu. Your categories are listed automatically: hide or reorder them under Categories.",
     lines: {
