@@ -311,7 +311,7 @@ export async function toggleCategory(id: string, field: "isActive" | "showInMenu
 export async function deleteCategory(id: string): Promise<FormState> {
   const actor = await requireStaff("categories");
   const count = await db.product.count({ where: { categoryId: id } });
-  if (count > 0) return { error: `Move or delete its ${count} products first.` };
+  if (count > 0) return { error: `It still has ${count} ${count === 1 ? "product" : "products"}. To stop selling them, switch off "Visible in store" instead. To delete it, first move or delete its products.` };
   const c = await db.category.delete({ where: { id } });
   await audit(actor, "category.delete", c.name);
   revalidatePath("/", "layout");

@@ -14,8 +14,9 @@ import { Logo } from "@/components/logo";
 
 type NavCategory = { name: string; slug: string; showInMenu?: boolean };
 type Promo = { show: boolean; text: string; code: string };
+export type MenuText = { shopAll: string; sale: string; account: string; track: string; help: string };
 
-export function Header({ categories, promo, userName }: { categories: NavCategory[]; promo: Promo; userName: string | null }) {
+export function Header({ categories, promo, userName, menuText }: { categories: NavCategory[]; promo: Promo; userName: string | null; menuText: MenuText }) {
   const { count, setOpen, ready } = useCart();
   const wish = useWishlist();
   const { toast } = useToast();
@@ -87,11 +88,11 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
           <Link href="/" aria-label="Bellabare home"><Logo className="h-6" /></Link>
 
           <nav className="ml-4 hidden items-center gap-6 whitespace-nowrap xl:flex">
-            <Link href="/shop" className={cn("relative py-5 text-sm hover:text-ink/60", pathname === "/shop" && "after:absolute after:inset-x-0 after:bottom-3 after:h-px after:bg-ink")}>Shop all</Link>
+            <Link href="/shop" className={cn("relative py-5 text-sm hover:text-ink/60", pathname === "/shop" && "after:absolute after:inset-x-0 after:bottom-3 after:h-px after:bg-ink")}>{menuText.shopAll}</Link>
             {primary.map((c) => (
               <Link key={c.slug} href={`/shop?category=${c.slug}`} className="text-sm hover:text-ink/60">{c.name}</Link>
             ))}
-            <Link href="/shop?sale=1" className="text-sm text-wine">Sale</Link>
+            {menuText.sale && <Link href="/shop?sale=1" className="text-sm text-wine">{menuText.sale}</Link>}
           </nav>
 
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
@@ -130,15 +131,15 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
             </div>
             {/* Close on tap: categories share the /shop path, so a path change alone can't be relied on */}
             <nav onClick={(e) => (e.target as Element).closest("a") && setMenu(false)} className="flex flex-col overflow-y-auto px-5 py-4">
-              <Link href="/shop" className="border-b border-line py-3.5 text-[15px]">Shop all</Link>
-              {categories.map((c) => (
+              <Link href="/shop" className="border-b border-line py-3.5 text-[15px]">{menuText.shopAll}</Link>
+              {primary.map((c) => (
                 <Link key={c.slug} href={`/shop?category=${c.slug}`} className="border-b border-line py-3.5 text-[15px]">{c.name}</Link>
               ))}
-              <Link href="/shop?sale=1" className="border-b border-line py-3.5 text-[15px] text-wine">Sale</Link>
+              {menuText.sale && <Link href="/shop?sale=1" className="border-b border-line py-3.5 text-[15px] text-wine">{menuText.sale}</Link>}
               <div className="mt-6 space-y-3 text-sm text-muted">
-                <Link href="/account" className="block">{userName ? `My account (${userName.split(" ")[0]})` : "Sign in / Register"}</Link>
-                <Link href="/track" className="block">Track an order</Link>
-                <Link href="/support" className="block">Help & contact</Link>
+                <Link href="/account" className="block">{userName ? `My account (${userName.split(" ")[0]})` : menuText.account}</Link>
+                {menuText.track && <Link href="/track" className="block">{menuText.track}</Link>}
+                {menuText.help && <Link href="/support" className="block">{menuText.help}</Link>}
               </div>
             </nav>
           </div>

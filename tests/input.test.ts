@@ -121,3 +121,14 @@ describe("order tracking without proof of ownership", () => {
     expect(trackedOrder(order, true).items).toHaveLength(2);
   });
 });
+
+describe("size lists", async () => {
+  const { sizeLabel, sizeList } = await import("@/lib/input");
+  it("keeps clean size names and drops anything odd", () => {
+    expect(sizeList("32b, 34B,,34B, bad<>, xl ,one size")).toBe("32B,34B,XL,One Size");
+    expect(sizeList("")).toBe("");
+    expect(sizeLabel("38D")).toBe("38D");
+    expect(sizeLabel("x%")).toBe("");
+    expect(sizeLabel("' OR 1=1")).toBe("");
+  });
+});

@@ -3,6 +3,7 @@ import { cachedCard, cachedCategories, cachedHome, cachedSettings, cachedStorefr
 import { toCard } from "@/lib/catalog";
 import { isDealLive } from "@/lib/pricing";
 import { ProductCard } from "@/components/store/product-card";
+import { Satin } from "@/components/store/satin";
 import { Countdown } from "@/components/store/deal-countdown";
 import { Stars } from "@/components/store/stars";
 import { formatPrice, productImages } from "@/lib/utils";
@@ -29,7 +30,9 @@ export default async function HomePage() {
   const second = featured.find((p) => p.category.slug === "nightwear" && p.id !== heroProduct?.id) ?? featured[1];
   const heroA = sf.hero.image || productImages(heroProduct?.images ?? "[]")[0];
   const heroB = productImages(second?.images ?? "[]")[0];
-  const sizes = sizeRun(sizeRows);
+  const auto = sizeRun(sizeRows);
+  const picked = (list: string) => list.split(",").filter(Boolean);
+  const sizes = { bra: sf.sizeRun.bras ? picked(sf.sizeRun.bras) : auto.bra, letter: sf.sizeRun.letters ? picked(sf.sizeRun.letters) : auto.letter };
 
   const dealLive = isDealLive(sf.deal);
   const dealProduct = dealLive ? await cachedCard(sf.deal.productId) : null;
@@ -83,11 +86,12 @@ export default async function HomePage() {
       </section>
 
       {/* Size run: every size in stock, set like the printed size scale on a care label */}
-      {(sizes.bra.length > 0 || sizes.letter.length > 0) && (
-        <section className="mt-20 bg-ink text-paper md:mt-28" aria-labelledby="size-run">
-          <div className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
+      {sf.sizeRun.show && (sizes.bra.length > 0 || sizes.letter.length > 0) && (
+        <section className="relative mt-20 overflow-hidden bg-ink text-paper md:mt-28" aria-labelledby="size-run">
+          {sf.sizeRun.satin && <Satin />}
+          <div className="relative mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
             <div className="flex flex-col gap-4 md:flex-row md:items-baseline md:justify-between">
-              <h2 id="size-run" className="font-serif text-[34px] leading-tight md:text-5xl">{t.sizeTitle}</h2>
+              <h2 id="size-run" className="reveal font-serif text-[34px] leading-tight md:text-5xl">{t.sizeTitle}</h2>
               <p className="max-w-md text-[15px] leading-relaxed text-paper/70">
                 {t.sizeText}{" "}
                 {t.sizeLink && <Link href={t.sizeLinkHref} className="text-paper underline decoration-paper/40 underline-offset-4 hover:decoration-paper">{t.sizeLink}</Link>}
@@ -99,7 +103,7 @@ export default async function HomePage() {
                 <ul className="no-scrollbar mt-3 flex overflow-x-auto border-l border-t border-paper/20">
                   {sizes.bra.map((s) => (
                     <li key={s} className="min-w-[5.5rem] flex-1 border-b border-r border-paper/20 md:min-w-0">
-                      <Link href={`/shop?size=${s}`} className="block px-4 py-4 font-serif text-3xl tabular-nums transition-colors hover:bg-paper hover:text-ink md:px-5 md:py-6 md:text-[44px]">{s}</Link>
+                      <Link href={`/shop?size=${encodeURIComponent(s)}`} className="block px-4 py-4 font-serif text-3xl tabular-nums transition-colors hover:bg-paper hover:text-ink md:px-5 md:py-6 md:text-[44px]">{s}</Link>
                     </li>
                   ))}
                 </ul>
@@ -111,7 +115,7 @@ export default async function HomePage() {
                 <ul className="no-scrollbar mt-3 flex overflow-x-auto border-l border-t border-paper/20">
                   {sizes.letter.map((s) => (
                     <li key={s} className="min-w-[5.5rem] flex-1 border-b border-r border-paper/20 md:min-w-0">
-                      <Link href={`/shop?size=${s}`} className="block px-4 py-4 font-serif text-3xl transition-colors hover:bg-paper hover:text-ink md:px-5 md:py-6 md:text-[44px]">{s}</Link>
+                      <Link href={`/shop?size=${encodeURIComponent(s)}`} className="block px-4 py-4 font-serif text-3xl transition-colors hover:bg-paper hover:text-ink md:px-5 md:py-6 md:text-[44px]">{s}</Link>
                     </li>
                   ))}
                 </ul>
@@ -129,12 +133,12 @@ export default async function HomePage() {
       {/* Categories */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.catTitle}</h2>
+          <h2 className="reveal font-serif text-[34px] leading-tight md:text-5xl">{t.catTitle}</h2>
           {t.catLink && <Link href={t.catLinkHref} className="hidden text-sm link-underline md:block">{t.catLink}</Link>}
         </div>
         <div className="no-scrollbar -mx-4 mt-8 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 md:mt-10 md:mx-0 md:grid md:grid-cols-4 md:gap-5 md:overflow-visible md:px-0">
           {categories.map((cat) => (
-            <Link key={cat.id} href={`/shop?category=${cat.slug}`} className="group w-[58%] shrink-0 snap-start md:w-auto">
+            <Link key={cat.id} href={`/shop?category=${cat.slug}`} className="reveal group w-[58%] shrink-0 snap-start md:w-auto">
               <div className="overflow-hidden bg-sand">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={cat.image || "/ph/tee"} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
@@ -151,7 +155,7 @@ export default async function HomePage() {
       {/* Deal of the day */}
       {dealProduct && (
         <section className="mx-auto max-w-[1400px] px-4 md:px-8">
-          <div className="grid rounded-lg border border-line bg-white md:grid-cols-2">
+          <div className="reveal grid rounded-lg border border-line bg-white md:grid-cols-2">
             <Link href={`/product/${dealProduct.slug}`} className="bg-sand">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={productImages(dealProduct.images)[0]} alt={dealProduct.name} className="aspect-[4/3] h-full w-full object-cover md:aspect-auto" />
@@ -177,7 +181,7 @@ export default async function HomePage() {
       {/* Bestsellers */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.bestTitle}</h2>
+          <h2 className="reveal font-serif text-[34px] leading-tight md:text-5xl">{t.bestTitle}</h2>
           {t.bestLink && <Link href={t.bestLinkHref} className="text-sm link-underline">{t.bestLink}</Link>}
         </div>
         <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-10 md:grid-cols-4 md:gap-x-5 md:gap-y-12">
@@ -191,7 +195,7 @@ export default async function HomePage() {
       {sf.showBanners && sf.banners.length > 0 && (
         <section className="mx-auto grid max-w-[1400px] gap-5 px-4 md:grid-cols-2 md:px-8">
           {sf.banners.slice(0, 2).map((b, i) => (
-            <Link key={i} href={b.href || "/shop"} className="group grid min-h-[300px] grid-cols-5 bg-sand">
+            <Link key={i} href={b.href || "/shop"} className="reveal group grid min-h-[300px] grid-cols-5 bg-sand">
               <div className="col-span-3 flex flex-col justify-end p-8">
                 {b.eyebrow && <p className="text-sm text-muted">{b.eyebrow}</p>}
                 <p className="mt-2 font-serif text-3xl leading-tight md:text-[40px]">{b.title}</p>
@@ -226,7 +230,7 @@ export default async function HomePage() {
       {reviews.length > 0 && (
         <section className="bg-sand">
           <div className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
-            <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.reviewTitle}</h2>
+            <h2 className="reveal font-serif text-[34px] leading-tight md:text-5xl">{t.reviewTitle}</h2>
             <div className="mt-12 grid gap-12 md:grid-cols-3 md:gap-10">
               {reviews.map((r) => (
                 <figure key={r.id} className="flex flex-col">
@@ -246,7 +250,7 @@ export default async function HomePage() {
       {/* New in */}
       <section className="mx-auto max-w-[1400px] px-4 py-14 md:px-8 md:py-20">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h2 className="font-serif text-[34px] leading-tight md:text-5xl">{t.newTitle}</h2>
+          <h2 className="reveal font-serif text-[34px] leading-tight md:text-5xl">{t.newTitle}</h2>
           {t.newLink && <Link href={t.newLinkHref} className="text-sm link-underline">{t.newLink}</Link>}
         </div>
         <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-10 md:mt-10 md:grid-cols-4 md:gap-x-5 md:gap-y-12">

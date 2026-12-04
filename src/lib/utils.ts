@@ -50,6 +50,16 @@ export function formatDate(d: Date | string) {
 }
 
 /** True only for links inside this site. Browsers also read a slash followed by a backslash or tab as another site. */
+/** A full https:// address, for links to other sites like Instagram */
+export function isWebUrl(v: unknown): v is string {
+  if (typeof v !== "string" || !/^https:\/\/[^\s"'<>\\]+$/.test(v)) return false;
+  try {
+    return new URL(v).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function isLocalPath(v: unknown): v is string {
   if (typeof v !== "string" || !/^\/(?![/\\])[^\\\x00-\x1f]*$/.test(v)) return false;
   // Browsers tidy "/x/..//site" into "//site", which is another website

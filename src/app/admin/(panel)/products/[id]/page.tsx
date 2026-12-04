@@ -22,6 +22,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
       categories={categories}
       showCost={finance}
       canPrice={can(me.role, "products.price")}
+      canDelete={can(me.role, "products.delete")}
       initial={{
         id: product.id,
         name: product.name,

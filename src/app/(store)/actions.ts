@@ -6,6 +6,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { STORE_TAG } from "@/lib/store-tag";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { forSale } from "@/lib/catalog";
 import { getCustomer } from "@/lib/auth";
 import { getSettings, getStorefront } from "@/lib/settings";
 import { couponDiscount, couponProblem, orderLabel, shippingFee, unitPrice } from "@/lib/pricing";
@@ -82,7 +83,7 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
   const [settings, storefront, customerUser] = await Promise.all([getSettings(), getStorefront(), getCustomer()]);
   const data = { ...parsed.data, ...(customerUser ? { email: customerUser.email } : {}) };
-  const products = await db.product.findMany({ where: { id: { in: data.items.map((i) => i.productId) }, active: true } });
+  const products = await db.product.findMany({ where: { id: { in: data.items.map((i) => i.productId) }, ...forSale } });
 
   // Merge quantities per product so stock is validated correctly across sizes/colours
   const needed = new Map<string, number>();

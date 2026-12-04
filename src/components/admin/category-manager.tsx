@@ -1,8 +1,8 @@
 "use client";
 
 import { askConfirm } from "@/components/admin/confirm";
-import { useActionState, useEffect, useState, useTransition } from "react";
-import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { deleteCategory, moveCategory, saveCategory, toggleCategory, uploadImages } from "@/app/admin/actions";
 import { uploadPhotos } from "@/lib/shrink-image";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,9 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
   const [formKey, setFormKey] = useState(0);
   const [deleteError, setDeleteError] = useState("");
   const [busy, start] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+  // On phones the form sits under the list, so bring it into view when it is needed
+  const showForm = () => setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
 
   useEffect(() => {
     setImage(editing?.image ?? "");
@@ -49,12 +52,14 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <div className="rounded-lg border border-line bg-white">
         {deleteError && <p className="border-b border-line bg-wine/5 px-5 py-3 text-sm text-wine">{deleteError}</p>}
-        <div className="border-b border-line px-5 py-3 text-xs text-muted">
-          The header menu shows categories in this order. Around seven fit on one line on a laptop screen.
+        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <p className="text-xs text-muted">The menu shows categories in this order. Hide a category to take it and its products off the store, and bring it back any time.</p>
+          <button type="button" onClick={() => { setEditing(null); showForm(); }} className="btn-dark h-9 shrink-0 px-4 text-xs lg:hidden"><Plus size={14} /> Add</button>
         </div>
         <ul className="divide-y divide-line">
           {categories.map((c, i) => (
-            <li key={c.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3", editing?.id === c.id && "bg-paper", !c.isActive && "opacity-60")}>
+            <li key={c.id} className={cn("px-4 py-3 sm:flex sm:items-center sm:gap-4 sm:px-5", editing?.id === c.id && "bg-paper")}>
+              <div className={cn("flex min-w-0 flex-1 items-center gap-3", !c.isActive && "opacity-60")}>
               <div className="flex flex-col">
                 <button
                   disabled={busy || i === 0}
@@ -77,13 +82,15 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
               <img src={c.image || "/ph/tee"} alt="" className="h-12 w-16 shrink-0 bg-sand object-cover" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{c.name}</p>
-                <p className="truncate text-xs text-muted">/{c.slug}, {c.count} {c.count === 1 ? "product" : "products"}{!c.isActive && ", hidden from store"}</p>
+                <p className="text-xs text-muted">{c.count} {c.count === 1 ? "product" : "products"}{!c.isActive && ", hidden from store"}</p>
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Switch on={c.showInMenu && c.isActive} disabled={busy || !c.isActive} label="Header menu" onClick={() => start(async () => { await toggleCategory(c.id, "showInMenu"); })} />
+              </div>
+              <div className="mt-3 flex items-center gap-4 sm:mt-0">
+              <div className="flex flex-1 flex-col gap-1.5 sm:flex-none">
                 <Switch on={c.isActive} disabled={busy} label="Visible in store" onClick={() => start(async () => { await toggleCategory(c.id, "isActive"); })} />
+                <Switch on={c.showInMenu && c.isActive} disabled={busy || !c.isActive} label="Show in menu" onClick={() => start(async () => { await toggleCategory(c.id, "showInMenu"); })} />
               </div>
-              <button onClick={() => setEditing(c)} className="p-2 text-muted hover:text-ink" title="Edit"><Pencil size={15} /></button>
+              <button onClick={() => { setEditing(c); showForm(); }} className="p-2 text-muted hover:text-ink" title="Edit" aria-label={`Edit ${c.name}`}><Pencil size={15} /></button>
               <button
                 disabled={busy}
                 title="Delete"
@@ -95,15 +102,17 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
                   });
                 }}
                 className="p-2 text-muted hover:text-wine"
+                aria-label={`Delete ${c.name}`}
               >
                 <Trash2 size={15} />
               </button>
+              </div>
             </li>
           ))}
         </ul>
       </div>
 
-      <form key={formKey} action={action} data-keep={!!state?.error} className="h-fit rounded-lg border border-line bg-white">
+      <form ref={formRef} key={formKey} action={action} data-keep={!!state?.error} className="h-fit rounded-lg border border-line bg-white">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-sm font-medium">{editing ? `Edit ${editing.name}` : "New category"}</h2>
           {editing && <button type="button" onClick={() => setEditing(null)} className="text-xs text-muted hover:text-ink">Cancel</button>}
@@ -117,11 +126,11 @@ export function CategoryManager({ categories }: { categories: Cat[] }) {
           <fieldset className="space-y-2">
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="showInMenu" defaultChecked={editing?.showInMenu ?? true} className="mt-0.5 accent-ink" />
-              <span>Show in header menu</span>
+              <span>Show in menu</span>
             </label>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="isActive" defaultChecked={editing?.isActive ?? true} className="mt-0.5 accent-ink" />
-              <span>Visible in store<span className="block text-xs text-muted">Turn off to hide the category from menus, filters and the home page.</span></span>
+              <span>Visible in store<span className="block text-xs text-muted">Turn off to hide the category and all its products from the store. Nothing is deleted.</span></span>
             </label>
           </fieldset>
           <div>

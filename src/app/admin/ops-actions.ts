@@ -16,8 +16,8 @@ import { alertLowStock } from "@/lib/notify";
 import { trackToken } from "@/lib/order-access";
 import { recomputeRating } from "@/lib/ratings";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
-import { formatPrice, isLocalPath, productImages } from "@/lib/utils";
-import { cut, firstName, isImageUrl, readDate, tidy, wholeNumber } from "@/lib/input";
+import { formatPrice, isLocalPath, isWebUrl, productImages } from "@/lib/utils";
+import { cut, firstName, isImageUrl, readDate, sizeList, tidy, wholeNumber } from "@/lib/input";
 import { emailSchema, line, personName, phoneSchema, requiredLine, text } from "@/lib/validation";
 
 export type OpState = { ok?: boolean; error?: string; message?: string } | null;
@@ -138,10 +138,11 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     showBanners: f.get("showBanners") === "on",
     deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: dealEnd?.toISOString() ?? "", title: saved ? saved.title : s(f, "deal_title", 60) },
     trust: [0, 1, 2, 3].map((i) => s(f, `trust${i}`, 60)).filter(Boolean),
+    sizeRun: { show: f.get("sizeRun_show") === "on", satin: f.get("sizeRun_satin") === "on", bras: sizeList(f.get("sizeRun_bras")), letters: sizeList(f.get("sizeRun_letters")) },
     dealButton: s(f, "dealButton", 30),
     text: homeText(Object.fromEntries(TEXT_LINES.map(([key, l]) => {
       const v = s(f, `text_${key}`, l.max);
-      return [key, l.link && v && !isLocalPath(v) ? l.text : v];
+      return [key, l.link && v && !isLocalPath(v) && !(l.web && isWebUrl(v)) ? l.text : v];
     }))),
   };
   await db.setting.upsert({ where: { key: "storefront" }, update: { value: JSON.stringify(sf) }, create: { key: "storefront", value: JSON.stringify(sf) } });

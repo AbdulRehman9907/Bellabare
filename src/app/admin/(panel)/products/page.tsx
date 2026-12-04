@@ -105,6 +105,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                       <span className="flex items-center gap-2"><ToggleSwitch id={p.id} field="active" on={p.active} /> Visible</span>
                       <span className="flex items-center gap-2"><ToggleSwitch id={p.id} field="featured" on={p.featured} /> Featured</span>
                     </div>
+                    <div className="mt-3"><ProductRowActions id={p.id} slug={p.slug} name={p.name} canDelete={can(me.role, "products.delete")} labels /></div>
                   </div>
                 </div>
               </li>

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useRef, useState, useTransition } from "react";
-import { ArrowLeft, ArrowUp, ImagePlus, Link2, Plus, X } from "lucide-react";
-import { saveProduct, uploadImages } from "@/app/admin/actions";
+import { ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, Link2, Plus, Star, Trash2, X } from "lucide-react";
+import { deleteProduct, saveProduct, uploadImages } from "@/app/admin/actions";
+import { askConfirm } from "@/components/admin/confirm";
 import { uploadPhotos } from "@/lib/shrink-image";
 import { slugify, type Color } from "@/lib/utils";
 
@@ -26,6 +28,8 @@ type Initial = {
   active: boolean;
   categoryId: string;
 };
+
+const MAX_IMAGES = 12;
 
 const SIZE_PRESETS = {
   Apparel: "XS,S,M,L,XL,XXL",
@@ -52,8 +56,10 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-export function ProductForm({ initial, categories, showCost = false, canPrice = true }: { initial: Initial; categories: Category[]; showCost?: boolean; canPrice?: boolean }) {
+export function ProductForm({ initial, categories, showCost = false, canPrice = true, canDelete = false }: { initial: Initial; categories: Category[]; showCost?: boolean; canPrice?: boolean; canDelete?: boolean }) {
   const [state, action, saving] = useActionState(saveProduct, null);
+  const router = useRouter();
+  const [deleting, startDelete] = useTransition();
   const [name, setName] = useState(initial.name);
   const [slug, setSlug] = useState(initial.slug);
   const [slugTouched, setSlugTouched] = useState(!!initial.id);
@@ -70,12 +76,21 @@ export function ProductForm({ initial, categories, showCost = false, canPrice = 
     const list = Array.from(files);
     setUploadError("");
     startUpload(async () => {
-      const res = await uploadPhotos(list, uploadImages);
-      setImages((prev) => [...prev, ...res.urls]);
+      const res = await uploadPhotos(list.slice(0, Math.max(0, MAX_IMAGES - images.length)), uploadImages);
+      setImages((prev) => [...prev, ...res.urls].slice(0, MAX_IMAGES));
+      if (list.length > MAX_IMAGES - images.length) setUploadError(`A product can have up to ${MAX_IMAGES} photos.`);
       if (res.error) setUploadError(res.error);
       if (fileRef.current) fileRef.current.value = "";
     });
   }
+
+  // Swaps two photos, for the left and right arrows
+  const move = (i: number, j: number) =>
+    setImages((p) => {
+      const n = [...p];
+      [n[i], n[j]] = [n[j], n[i]];
+      return n;
+    });
 
   return (
     <form action={action} data-keep={!!state?.error}>
@@ -123,34 +138,49 @@ export function ProductForm({ initial, categories, showCost = false, canPrice = 
           </Section>
 
           <Section title="Images">
-            <p className="-mt-1 text-xs text-muted">The first image is the main photo. Hovering a product card shows the second.</p>
-            <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+            <p className="-mt-1 text-xs text-muted">Up to {MAX_IMAGES} photos. The first is the main photo, and the second shows when a shopper hovers the product. Use the arrows to change the order.</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
               {images.map((src, i) => (
                 <div key={src + i} className="group relative bg-sand">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={src} alt="" className="aspect-[4/5] w-full object-cover" />
                   {i === 0 && <span className="label absolute left-1.5 top-1.5 bg-white px-1.5 py-0.5 text-[9px]">Main</span>}
-                  <div className="absolute right-1.5 top-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                    {i > 0 && (
-                      <button type="button" title="Make main" onClick={() => setImages((p) => [p[i], ...p.filter((_, j) => j !== i)])} className="bg-white p-1">
-                        <ArrowUp size={12} />
+                  {/* Always shown on phones (no hover there); on computers they appear on hover */}
+                  <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">
+                    <div className="flex gap-1">
+                      {i > 0 && (
+                        <button type="button" title="Move left" aria-label="Move photo left" onClick={() => move(i, i - 1)} className="rounded-sm bg-white p-1.5 shadow-sm">
+                          <ChevronLeft size={14} />
+                        </button>
+                      )}
+                      {i < images.length - 1 && (
+                        <button type="button" title="Move right" aria-label="Move photo right" onClick={() => move(i, i + 1)} className="rounded-sm bg-white p-1.5 shadow-sm">
+                          <ChevronRight size={14} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex gap-1">
+                      {i > 0 && (
+                        <button type="button" title="Make main photo" aria-label="Make main photo" onClick={() => setImages((p) => [p[i], ...p.filter((_, j) => j !== i)])} className="rounded-sm bg-white p-1.5 shadow-sm">
+                          <Star size={14} />
+                        </button>
+                      )}
+                      <button type="button" title="Remove" aria-label="Remove photo" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} className="rounded-sm bg-white p-1.5 text-wine shadow-sm">
+                        <X size={14} />
                       </button>
-                    )}
-                    <button type="button" title="Remove" onClick={() => setImages((p) => p.filter((_, j) => j !== i))} className="bg-white p-1 text-wine">
-                      <X size={12} />
-                    </button>
+                    </div>
                   </div>
                 </div>
               ))}
-              <button
+              {images.length < MAX_IMAGES && <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={uploading}
                 className="flex aspect-[4/5] flex-col items-center justify-center gap-2 border border-dashed border-line text-xs text-muted hover:border-ink hover:text-ink"
               >
                 <ImagePlus size={20} strokeWidth={1.5} />
-                {uploading ? "Uploading…" : "Upload"}
-              </button>
+                {uploading ? "Uploading…" : images.length ? "Add photos" : "Upload photos"}
+              </button>}
             </div>
             <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => onFiles(e.target.files)} />
             {uploadError && <p className="text-xs text-wine">{uploadError}</p>}
@@ -162,7 +192,7 @@ export function ProductForm({ initial, categories, showCost = false, canPrice = 
               <button
                 type="button"
                 onClick={() => {
-                  if (urlInput.trim()) setImages((p) => [...p, urlInput.trim()]);
+                  if (urlInput.trim()) setImages((p) => [...p, urlInput.trim()].slice(0, MAX_IMAGES));
                   setUrlInput("");
                 }}
                 className="btn-light h-9 px-4"
@@ -254,6 +284,26 @@ export function ProductForm({ initial, categories, showCost = false, canPrice = 
               <input name="stock" type="number" min={0} defaultValue={initial.stock} className="field" />
             </Field>
           </Section>
+
+          {initial.id && canDelete && (
+            <Section title="Delete product">
+              <p className="text-xs text-muted">Removes it from the store for good. Past orders keep their line items. To hide it for a while instead, untick Visible in store.</p>
+              <button
+                type="button"
+                disabled={deleting || saving}
+                onClick={async () => {
+                  if (!(await askConfirm(`Delete “${initial.name}”? This can’t be undone.`))) return;
+                  startDelete(async () => {
+                    await deleteProduct(initial.id!);
+                    router.replace("/admin/products");
+                  });
+                }}
+                className="btn-light h-10 w-full border-wine/40 text-wine hover:border-wine"
+              >
+                <Trash2 size={15} /> {deleting ? "Deleting…" : "Delete product"}
+              </button>
+            </Section>
+          )}
         </div>
       </div>
     </form>

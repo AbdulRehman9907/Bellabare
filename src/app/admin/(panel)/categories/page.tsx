@@ -13,7 +13,7 @@ export default async function CategoriesPage() {
   });
   return (
     <>
-      <PageHeader title="Categories" description="Rename categories, reorder them, and choose which appear in the store’s header menu." />
+      <PageHeader title="Categories" description="Add, rename, reorder, hide or delete the categories in your store’s menu." />
       <CategoryManager
         categories={categories.map((c) => ({
           id: c.id,

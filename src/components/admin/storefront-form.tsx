@@ -129,6 +129,13 @@ export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; prod
         })}
       </Section>
 
+      <Section title="Sizes shown" desc="The sizes in the dark size block. Leave a box empty to show every size you have in stock."
+        aside={<label className="flex items-center gap-2 text-xs">Show<input type="checkbox" name="sizeRun_show" defaultChecked={sf.sizeRun.show} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
+        <Field label="Bra sizes" hint="Comma separated, in the order you want, like 32B,34B,34C"><input name="sizeRun_bras" maxLength={300} defaultValue={sf.sizeRun.bras} placeholder="Automatic from stock" className="field" /></Field>
+        <Field label="Other sizes" hint="Comma separated, like XS,S,M,L,XL"><input name="sizeRun_letters" maxLength={300} defaultValue={sf.sizeRun.letters} placeholder="Automatic from stock" className="field" /></Field>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="sizeRun_satin" defaultChecked={sf.sizeRun.satin} className="h-4 w-4 accent-[#1c1a17]" /> Moving fabric background</label>
+      </Section>
+
       <Section title="Trust strip" desc="Four short promises shown under the sizes.">
         {[0, 1, 2, 3].map((i) => (
           <Field key={i} label={`Point ${i + 1}`}><input name={`trust${i}`} maxLength={60} defaultValue={sf.trust[i] ?? ""} className="field" /></Field>
@@ -139,7 +146,7 @@ export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; prod
         <Section key={section.title} title={section.title} desc={section.desc}>
           {Object.entries(section.lines).map(([key, l]) => (
             <Field key={key} label={l.label} className={l.long ? "sm:col-span-2" : undefined}
-              hint={l.optional ? "Leave empty to hide it" : l.link ? "A page on your store, like /shop" : undefined}>
+              hint={l.optional ? "Leave empty to hide it" : l.web ? "A page on your store, like /shop, or a full address starting with https://" : l.link ? "A page on your store, like /shop" : undefined}>
               {l.long
                 ? <textarea name={`text_${key}`} rows={2} maxLength={l.max} defaultValue={sf.text[key as TextKey]} className="field" />
                 : <input name={`text_${key}`} maxLength={l.max} defaultValue={sf.text[key as TextKey]} className="field" />}

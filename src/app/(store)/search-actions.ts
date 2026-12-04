@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { forSale } from "@/lib/catalog";
 import { getStorefront } from "@/lib/settings";
 import { unitPrice } from "@/lib/pricing";
 import { productImages } from "@/lib/utils";
@@ -14,7 +15,7 @@ export async function searchProducts(q: string): Promise<SearchHit[]> {
   if (term.length < 2 || (await limitSoft("search"))) return [];
   const [rows, sf] = await Promise.all([
     db.product.findMany({
-      where: { active: true, OR: [{ name: { contains: term, mode: "insensitive" } }, { description: { contains: term, mode: "insensitive" } }, { category: { name: { contains: term, mode: "insensitive" } } }] },
+      where: { ...forSale, OR: [{ name: { contains: term, mode: "insensitive" } }, { description: { contains: term, mode: "insensitive" } }, { category: { name: { contains: term, mode: "insensitive" } } }] },
       include: { category: { select: { name: true } } },
       take: 6,
       orderBy: [{ featured: "desc" }, { numReviews: "desc" }],

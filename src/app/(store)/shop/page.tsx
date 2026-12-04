@@ -3,11 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { Suspense } from "react";
 import { cachedCategories, cachedSettings, cachedStorefront, shopProducts } from "@/lib/store-data";
 import { PageSkeleton } from "@/components/store/skeletons";
-import { toCard } from "@/lib/catalog";
+import { forSale, toCard } from "@/lib/catalog";
 import { ProductCard } from "@/components/store/product-card";
 import { SortSelect } from "@/components/store/sort-select";
 import { cn } from "@/lib/utils";
-import { param } from "@/lib/input";
+import { param, sizeLabel } from "@/lib/input";
 import { limitSoft } from "@/lib/rate-limit";
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
@@ -26,7 +26,7 @@ const SIZES = ["XS", "S", "M", "L", "XL", "XXL", "32B", "34B", "34C", "36C", "36
 export default async function ShopPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   const raw = await searchParams;
   const known = (list: string[], v: unknown) => list.find((x) => x === param(v));
-  const sp: SP = { category: param(raw.category) || undefined, q: param(raw.q, 60) || undefined, sort: known(SORTS, raw.sort), sale: raw.sale ? "1" : undefined, size: known(SIZES, raw.size) };
+  const sp: SP = { category: param(raw.category) || undefined, q: param(raw.q, 60) || undefined, sort: known(SORTS, raw.sort), sale: raw.sale ? "1" : undefined, size: sizeLabel(param(raw.size, 12)) || undefined };
   // Keyed by filters, so switching category shows the placeholder instead of the old products
   return (
     <Suspense key={JSON.stringify(sp)} fallback={<PageSkeleton />}>
@@ -43,7 +43,7 @@ async function ShopContent({ sp }: { sp: SP }) {
   ]);
   const current = categories.find((c) => c.slug === sp.category);
 
-  const where: Prisma.ProductWhereInput = { active: true };
+  const where: Prisma.ProductWhereInput = { ...forSale };
   if (current) where.categoryId = current.id;
   if (sp.q) where.OR = [{ name: { contains: sp.q, mode: "insensitive" } }, { description: { contains: sp.q, mode: "insensitive" } }];
   // Saved as "XS,S,M", so "S" must not match the end of "XS"
@@ -145,7 +145,7 @@ function FilterBody({ sp, href }: { sp: SP; href: (patch: Partial<SP>) => string
       <div>
         <p className="label mb-3">Size</p>
         <div className="flex flex-wrap gap-1.5">
-          {SIZES.map((s) => (
+          {(sp.size && !SIZES.includes(sp.size) ? [...SIZES, sp.size] : SIZES).map((s) => (
             <Link
               key={s}
               href={href({ size: sp.size === s ? undefined : s })}

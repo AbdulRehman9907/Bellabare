@@ -34,7 +34,7 @@ export function ProductCard({ product, currency, priority }: { product: CardProd
   const lowStock = product.stock > 0 && product.stock <= 5;
 
   return (
-    <div className="group relative">
+    <div className="reveal group relative">
       <div className="relative overflow-hidden bg-sand">
         <Link href={`/product/${product.slug}`} className="block" tabIndex={-1} aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}

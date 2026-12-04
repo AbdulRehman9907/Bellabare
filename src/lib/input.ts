@@ -44,6 +44,16 @@ export function firstName(name: string) {
 export const noLinks = (value: string) => value.replace(/\.(?=\S)/g, ". ");
 
 /** True when the hidden trap box (see components/store/trap.tsx) was filled in, which only bots do. */
+/** One size label like "34C", "XL" or "One Size": letters, numbers and spaces only */
+export const sizeLabel = (v: unknown) => {
+  const s = typeof v === "string" ? v.trim() : "";
+  return /^[A-Za-z0-9][A-Za-z0-9 ]{0,11}$/.test(s) ? s : "";
+};
+
+/** A typed list of sizes, cleaned: "32b, 34B,,bad<>" becomes "32B,34B" */
+export const sizeList = (v: unknown, max = 20) =>
+  [...new Set(tidy(v).split(",").map((x) => sizeLabel(x.toUpperCase().replace(/ONE SIZE/, "One Size"))).filter(Boolean))].slice(0, max).join(",");
+
 export const isBot = (f: FormData) => tidy(f.get("leave_empty")).trim() !== "";
 
 export const removeLinks = (value: string) => value.replace(/(?:https?:\/\/|www\.)\S+/gi, "[link removed]");

@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { db } from "./db";
-import { cardSelect } from "./catalog";
+import { cardSelect, forSale } from "./catalog";
 import { getSettings, getStorefront } from "./settings";
 import { STORE_TAG } from "./store-tag";
 
@@ -23,10 +23,10 @@ export const cachedCategories = unstable_cache(
 export const cachedHome = unstable_cache(
   async () => {
     const [featured, latest, reviews, sizeRows] = await Promise.all([
-      db.product.findMany({ where: { active: true, featured: true }, select: { ...cardSelect, category: { select: { name: true, slug: true } } }, take: 8, orderBy: { updatedAt: "desc" } }),
-      db.product.findMany({ where: { active: true }, select: cardSelect, take: 4, orderBy: { createdAt: "desc" } }),
-      db.review.findMany({ where: { approved: true, rating: 5 }, orderBy: { createdAt: "desc" }, take: 3, include: { product: { select: { name: true, slug: true } } } }),
-      db.product.findMany({ where: { active: true, stock: { gt: 0 } }, select: { sizes: true } }),
+      db.product.findMany({ where: { ...forSale, featured: true }, select: { ...cardSelect, category: { select: { name: true, slug: true } } }, take: 8, orderBy: { updatedAt: "desc" } }),
+      db.product.findMany({ where: forSale, select: cardSelect, take: 4, orderBy: { createdAt: "desc" } }),
+      db.review.findMany({ where: { approved: true, rating: 5, product: forSale }, orderBy: { createdAt: "desc" }, take: 3, include: { product: { select: { name: true, slug: true } } } }),
+      db.product.findMany({ where: { ...forSale, stock: { gt: 0 } }, select: { sizes: true } }),
     ]);
     return { featured, latest, reviews, sizeRows };
   },
@@ -35,7 +35,7 @@ export const cachedHome = unstable_cache(
 );
 
 export const cachedCard = unstable_cache(
-  (id: string) => db.product.findFirst({ where: { id, active: true }, select: cardSelect }),
+  (id: string) => db.product.findFirst({ where: { id, ...forSale }, select: cardSelect }),
   ["store-v1", "card"],
   opts
 );
@@ -49,7 +49,7 @@ export const shopProducts = (where: Prisma.ProductWhereInput, orderBy: Prisma.Pr
   (cache ? cachedList : listProducts)(where, orderBy);
 
 const cachedSlugs = unstable_cache(
-  async () => (await db.product.findMany({ where: { active: true }, select: { slug: true } })).map((p) => p.slug),
+  async () => (await db.product.findMany({ where: forSale, select: { slug: true } })).map((p) => p.slug),
   ["store-v1", "slugs"],
   opts
 );
@@ -57,9 +57,9 @@ const cachedSlugs = unstable_cache(
 const loadProduct = unstable_cache(
   async (slug: string) => {
     const product = await db.product.findUnique({ where: { slug }, include: { category: true } });
-    if (!product || !product.active) return null;
+    if (!product || !product.active || !product.category.isActive) return null;
     const [related, reviews, dist] = await Promise.all([
-      db.product.findMany({ where: { categoryId: product.categoryId, active: true, id: { not: product.id } }, select: cardSelect, take: 4 }),
+      db.product.findMany({ where: { ...forSale, categoryId: product.categoryId, id: { not: product.id } }, select: cardSelect, take: 4 }),
       db.review.findMany({ where: { productId: product.id, approved: true }, orderBy: { createdAt: "desc" }, take: 20 }),
       db.review.groupBy({ by: ["rating"], where: { productId: product.id, approved: true }, _count: true }),
     ]);

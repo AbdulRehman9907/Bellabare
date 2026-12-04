@@ -57,8 +57,21 @@ export function StockInput({ id, stock, low }: { id: string; stock: number; low:
   );
 }
 
-export function ProductRowActions({ id, slug, name, canDelete }: { id: string; slug: string; name: string; canDelete: boolean }) {
+export function ProductRowActions({ id, slug, name, canDelete, labels = false }: { id: string; slug: string; name: string; canDelete: boolean; labels?: boolean }) {
   const [pending, start] = useTransition();
+  const remove = async () => {
+    if (await askConfirm(`Delete “${name}”? Past orders keep their line items.`)) start(() => deleteProduct(id));
+  };
+  // Phones get bigger buttons with words, since there is no hover to explain the icons
+  if (labels) {
+    return (
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/admin/products/${id}`} className="btn-light h-9 px-4 text-xs"><Pencil size={13} /> Edit</Link>
+        <Link href={`/product/${slug}`} target="_blank" className="btn-light h-9 px-4 text-xs"><ExternalLink size={13} /> View</Link>
+        {canDelete && <button type="button" disabled={pending} onClick={remove} className="btn-light h-9 px-4 text-xs text-wine"><Trash2 size={13} /> {pending ? "Deleting…" : "Delete"}</button>}
+      </div>
+    );
+  }
   return (
     <div className="flex items-center justify-end gap-1">
       <Link href={`/product/${slug}`} target="_blank" title="View in store" className="p-2 text-muted hover:text-ink">
@@ -70,9 +83,7 @@ export function ProductRowActions({ id, slug, name, canDelete }: { id: string; s
       {canDelete && <button
         title="Delete"
         disabled={pending}
-        onClick={async () => {
-          if ((await askConfirm(`Delete “${name}”? Past orders keep their line items.`))) start(() => deleteProduct(id));
-        }}
+        onClick={remove}
         className="p-2 text-muted hover:text-wine"
       >
         <Trash2 size={15} />
