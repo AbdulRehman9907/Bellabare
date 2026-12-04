@@ -4,7 +4,7 @@ import { getSettings } from "@/lib/settings";
 import { getCustomer } from "@/lib/auth";
 import { SupportForm } from "@/components/store/support-form";
 
-export const metadata = { title: "Help & contact" };
+export const metadata = { title: "Help & contact", description: "Questions about sizing, delivery, exchanges or an order? Find answers or send Bellabare a message." };
 
 const FAQ = [
   ["How discreet is the packaging?", "Every order ships in a plain grey mailer. The label shows only your name and address — no brand name, no product names."],

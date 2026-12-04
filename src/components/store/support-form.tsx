@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Check } from "lucide-react";
 import { sendSupport } from "@/app/(store)/actions";
 import { SUPPORT_TOPICS } from "@/lib/support-topics";
+import { Trap } from "./trap";
 
 export function SupportForm({ defaults }: { defaults: { name: string; email: string; phone: string } | null }) {
   const [state, action, pending] = useActionState(sendSupport, null);
@@ -18,6 +19,7 @@ export function SupportForm({ defaults }: { defaults: { name: string; email: str
   }
   return (
     <form action={action} data-keep={state?.ok === false} className="grid gap-4 rounded-lg border border-line bg-white p-6 sm:grid-cols-2 md:p-8">
+      <Trap />
       <p className="font-serif text-3xl sm:col-span-2">Send us a message</p>
       <label><span className="mb-1.5 block text-xs font-medium">Name *</span><input name="name" required maxLength={80} defaultValue={defaults?.name} className="field" /></label>
       <label><span className="mb-1.5 block text-xs font-medium">Email *</span><input name="email" type="email" required defaultValue={defaults?.email} className="field" /></label>

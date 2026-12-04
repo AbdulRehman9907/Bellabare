@@ -1,5 +1,8 @@
-/** Vercel refuses requests over about 4.5 MB, so big photos are resized in the browser before upload. */
-export async function shrinkImage(file: File, maxBytes = 1_500_000, maxSide = 2000): Promise<File> {
+/**
+ * Photos are resized and compressed in the browser before upload, so shop pages load fast on phones
+ * (and Vercel refuses requests over about 4.5 MB). Small photos are left as they are.
+ */
+export async function shrinkImage(file: File, maxBytes = 350_000, maxSide = 1600): Promise<File> {
   if (file.size <= maxBytes || file.type === "image/gif") return file;
   try {
     const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
@@ -12,8 +15,12 @@ export async function shrinkImage(file: File, maxBytes = 1_500_000, maxSide = 20
     ctx.fillStyle = "#fff"; // JPEG has no transparency
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+    // WebP is about a third smaller. Browsers that can't make it give back a PNG, so JPEG is used instead
+    let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.82));
+    if (blob?.type !== "image/webp") blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    const ext = blob.type === "image/webp" ? ".webp" : ".jpg";
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ext, { type: blob.type });
   } catch {
     return file;
   }

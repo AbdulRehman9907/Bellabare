@@ -13,7 +13,7 @@ import { limit } from "@/lib/rate-limit";
 import { checkoutSchema, emailSchema, fd, firstError, reviewSchema, supportSchema } from "@/lib/validation";
 import { sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { formatPrice, productColors, productImages, productSizes } from "@/lib/utils";
-import { firstName, oneLine, wholeNumber } from "@/lib/input";
+import { firstName, isBot, oneLine, wholeNumber } from "@/lib/input";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { alertLowStock, alertNewOrder, alertSupport } from "@/lib/notify";
 import { sha256 } from "@/lib/security";
@@ -29,6 +29,8 @@ export async function subscribe(_: Result, formData: FormData): Promise<Result> 
   if (limited) return { ok: false, message: limited };
   const parsed = emailSchema.safeParse(formData.get("email"));
   if (!parsed.success) return { ok: false, message: "Please enter a valid email." };
+  // Bots are told it worked, so they don't try again another way
+  if (isBot(formData)) return { ok: true, message: "Thank you — you're on the list." };
   await db.subscriber.upsert({ where: { email: parsed.data }, update: {}, create: { email: parsed.data } });
   return { ok: true, message: "Thank you — you're on the list." };
 }
@@ -235,6 +237,7 @@ export async function submitReview(_: Result, formData: FormData): Promise<Resul
   if (limited) return { ok: false, message: limited };
   const parsed = reviewSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
+  if (isBot(formData)) return { ok: true, message: "Thank you! Your review will appear once we've checked it." };
   const r = parsed.data;
 
   const product = await db.product.findUnique({ where: { id: r.productId }, select: { id: true, slug: true, active: true } });
@@ -270,6 +273,7 @@ export async function sendSupport(_: Result, formData: FormData): Promise<Result
   if (limited) return { ok: false, message: limited };
   const parsed = supportSchema.safeParse(fd(formData));
   if (!parsed.success) return { ok: false, message: firstError(parsed.error) };
+  if (isBot(formData)) return { ok: true, message: "Message received. We usually reply within one working day." };
   await db.supportMessage.create({ data: parsed.data });
   alertSupport(parsed.data);
   revalidatePath("/admin", "layout");

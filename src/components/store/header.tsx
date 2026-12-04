@@ -96,7 +96,7 @@ export function Header({ categories, promo, userName }: { categories: NavCategor
 
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <button onClick={() => setSearch(true)} aria-label="Search" className="hidden items-center gap-2 whitespace-nowrap rounded-full border border-line bg-white px-4 py-1.5 text-sm text-muted hover:border-ink lg:flex">
-              <Search size={15} strokeWidth={1.6} /> Search <kbd className="ml-4 text-[10px] text-muted/80">Ctrl K</kbd>
+              <Search size={15} strokeWidth={1.6} /> Search <kbd className="ml-4 text-[10px] text-muted">Ctrl K</kbd>
             </button>
             <button onClick={() => setSearch(true)} aria-label="Search" className="p-2 lg:hidden"><Search size={20} strokeWidth={1.5} /></button>
             <Link href="/account" aria-label={userName ? `Account: ${userName}` : "Sign in"} className="hidden items-center gap-2 p-2 text-sm md:flex">

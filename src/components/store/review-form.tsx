@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { Star } from "lucide-react";
 import { submitReview } from "@/app/(store)/actions";
 import { cn } from "@/lib/utils";
+import { Trap } from "./trap";
 
 export function ReviewForm({ productId, userName }: { productId: string; userName: string | null }) {
   const [state, action, pending] = useActionState(submitReview, null);
@@ -17,6 +18,7 @@ export function ReviewForm({ productId, userName }: { productId: string; userNam
 
   return (
     <form action={action} data-keep={state?.ok === false} className="space-y-4 rounded-lg border border-line bg-white p-5">
+      <Trap />
       <input type="hidden" name="productId" value={productId} />
       <input type="hidden" name="rating" value={rating} />
       <div>
@@ -24,7 +26,7 @@ export function ReviewForm({ productId, userName }: { productId: string; userNam
         <div className="flex gap-1" onMouseLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((n) => (
             <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onMouseEnter={() => setHover(n)} onClick={() => setRating(n)}>
-              <Star size={24} strokeWidth={1.4} className={cn((hover || rating) >= n ? "fill-ink text-ink" : "text-ink/30")} />
+              <Star size={24} strokeWidth={1.4} className={cn((hover || rating) >= n ? "fill-ink text-ink" : "text-ink/45")} />
             </button>
           ))}
         </div>

@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="font-serif text-6xl leading-[1.02]">Store<br />admin.</p>
           <p className="mt-4 max-w-sm text-sm text-paper/60">Manage products, stock, orders and customers in one place.</p>
         </div>
-        <p className="text-xs text-paper/40">Authorised staff only.</p>
+        <p className="text-xs text-paper/60">Authorised staff only.</p>
       </div>
       <div className="flex items-center justify-center bg-paper px-6">
         <div className="w-full max-w-sm">

@@ -1,4 +1,4 @@
-export const metadata = { title: "Size guide" };
+export const metadata = { title: "Size guide", description: "Find your bra and clothing size with Bellabare's simple measuring guide and size charts." };
 
 const bra = [
   ["30", "63–67", "B 79–81", "C 81–83", "D 83–85"],

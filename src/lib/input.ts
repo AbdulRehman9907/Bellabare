@@ -43,6 +43,9 @@ export function firstName(name: string) {
 /** Stops mail apps from turning "example.com" in a name into a link. */
 export const noLinks = (value: string) => value.replace(/\.(?=\S)/g, ". ");
 
+/** True when the hidden trap box (see components/store/trap.tsx) was filled in, which only bots do. */
+export const isBot = (f: FormData) => tidy(f.get("leave_empty")).trim() !== "";
+
 export const removeLinks = (value: string) => value.replace(/(?:https?:\/\/|www\.)\S+/gi, "[link removed]");
 
 export const isImageUrl = (value: unknown): value is string => typeof value === "string" && /^[^\s"'<>\\]+$/.test(value) && (isLocalPath(value) || /^https:\/\/./.test(value));

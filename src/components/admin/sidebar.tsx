@@ -87,7 +87,7 @@ export function Sidebar({ name, email, role, counts }: { name: string; email: st
           if (!items.length) return null;
           return (
             <div key={sec.title} className="mb-3">
-              <p className="mb-1 px-3 text-xs text-paper/40">{sec.title}</p>
+              <p className="mb-1 px-3 text-xs text-paper/60">{sec.title}</p>
               {items.map((item) => {
                 const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
                 const Icon = item.icon;

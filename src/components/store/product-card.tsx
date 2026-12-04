@@ -40,7 +40,7 @@ export function ProductCard({ product, currency, priority }: { product: CardProd
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={images[0] ?? "/ph/tee"}
-            alt=""
+            alt={product.name}
             loading={priority ? "eager" : "lazy"}
             className="aspect-[4/5] w-full object-cover"
           />
