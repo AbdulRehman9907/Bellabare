@@ -21,6 +21,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
     <ProductForm
       categories={categories}
       showCost={finance}
+      canPrice={can(me.role, "products.price")}
       initial={{
         id: product.id,
         name: product.name,

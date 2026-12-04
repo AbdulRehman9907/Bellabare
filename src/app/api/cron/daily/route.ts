@@ -79,7 +79,7 @@ export async function GET(req: Request) {
   if (!allowed(req)) return new Response("Unauthorized", { status: 401, headers: NO_STORE });
   const now = Date.now();
   const old = { expiresAt: { lt: new Date(now) } };
-  await Promise.all([db.session.deleteMany({ where: old }), db.pendingSignup.deleteMany({ where: old }), db.rateLimit.deleteMany({ where: old })]);
+  await Promise.all([db.session.deleteMany({ where: old }), db.pendingSignup.deleteMany({ where: old }), db.rateLimit.deleteMany({ where: old }), db.adminCode.deleteMany({ where: old })]);
   const on = await getEmailSettings();
   const reviews = on.reviewRequests ? await reviewRequests(now) : 0;
   const bags = on.bagReminders ? await bagReminders(now) : 0;

@@ -57,7 +57,7 @@ function ImageField({ name, label, initial }: { name: string; label: string; ini
   );
 }
 
-export function StorefrontForm({ sf, products }: { sf: Storefront; products: { id: string; name: string; price: number }[] }) {
+export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; products: { id: string; name: string; price: number }[]; canDeal: boolean }) {
   const [state, action, pending] = useActionState(saveStorefront, null);
   const { toast } = useToast();
   const [dealOn, setDealOn] = useState(sf.deal.active);
@@ -94,17 +94,17 @@ export function StorefrontForm({ sf, products }: { sf: Storefront; products: { i
         <Field label="Image description (for screen readers)" className="sm:col-span-2"><input name="hero_imageAlt" maxLength={120} defaultValue={sf.hero.imageAlt} className="field" /></Field>
       </Section>
 
-      <Section title="Deal of the day" desc="Sold at this price only while live — checkout enforces it on the server."
-        aside={<label className="flex items-center gap-2 text-xs">Live<input type="checkbox" name="deal_active" checked={dealOn} onChange={(e) => setDealOn(e.target.checked)} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
+      <Section title="Deal of the day" desc={canDeal ? "Sold at this price only while live — checkout enforces it on the server." : "The deal sets a price, so only an admin can change it. The button text is yours to edit."}
+        aside={<label className="flex items-center gap-2 text-xs">Live<input type="checkbox" name="deal_active" checked={dealOn} disabled={!canDeal} onChange={(e) => setDealOn(e.target.checked)} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
         <Field label="Product" className="sm:col-span-2">
-          <select name="deal_productId" defaultValue={sf.deal.productId} className="field" disabled={!dealOn}>
+          <select name="deal_productId" defaultValue={sf.deal.productId} className="field" disabled={!dealOn || !canDeal}>
             <option value="">Choose…</option>
             {products.map((p) => <option key={p.id} value={p.id}>{p.name} — normally {p.price.toLocaleString()}</option>)}
           </select>
         </Field>
-        <Field label="Deal price"><input name="deal_price" type="number" min={1} defaultValue={sf.deal.price || ""} disabled={!dealOn} className="field" /></Field>
-        <Field label="Ends" hint="Empty = runs until you turn it off"><input name="deal_endsAt" type="datetime-local" defaultValue={toLocal(sf.deal.endsAt)} disabled={!dealOn} className="field" /></Field>
-        <Field label="Label" className="sm:col-span-2"><input name="deal_title" maxLength={60} defaultValue={sf.deal.title} disabled={!dealOn} className="field" /></Field>
+        <Field label="Deal price"><input name="deal_price" type="number" min={1} defaultValue={sf.deal.price || ""} disabled={!dealOn || !canDeal} className="field" /></Field>
+        <Field label="Ends" hint="Empty = runs until you turn it off"><input name="deal_endsAt" type="datetime-local" defaultValue={toLocal(sf.deal.endsAt)} disabled={!dealOn || !canDeal} className="field" /></Field>
+        <Field label="Label" className="sm:col-span-2"><input name="deal_title" maxLength={60} defaultValue={sf.deal.title} disabled={!dealOn || !canDeal} className="field" /></Field>
         <Field label="Button" className="sm:col-span-2"><input name="dealButton" maxLength={30} defaultValue={sf.dealButton} className="field" /></Field>
         {!dealOn && <><input type="hidden" name="deal_productId" value={sf.deal.productId} /><input type="hidden" name="deal_price" value={sf.deal.price} /></>}
       </Section>

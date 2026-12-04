@@ -1,5 +1,5 @@
 import { requireStaff } from "@/lib/auth";
-import { PERMISSIONS, ROLE_LABEL } from "@/lib/permissions";
+import { EMPLOYEE_MAX, PERMISSIONS, ROLE_LABEL } from "@/lib/permissions";
 import { Card, PageHeader } from "@/components/admin/ui";
 import { Check, Minus } from "lucide-react";
 
@@ -9,6 +9,7 @@ const NAMES: Record<string, string> = {
   dashboard: "Dashboard", orders: "View & update orders", "orders.delete": "Delete orders", "orders.refund": "Record refunds", products: "Add & edit products", "products.delete": "Delete products",
   categories: "Categories", coupons: "Coupons", support: "Support inbox", reviews: "Moderate reviews", storefront: "Edit homepage", customers: "Customers",
   team: "Manage team", settings: "Store settings", audit: "Audit log", ledger: "Ledger & accounts", partners: "Partner equity", "finance.view": "Profit & cost figures",
+  "products.price": "Change prices of existing products", "storefront.deal": "Deal of the day", backup: "Download a backup",
 };
 
 export default async function HelpPage() {
@@ -30,7 +31,8 @@ export default async function HelpPage() {
           </tbody>
         </table>
       </Card>
-      <p className="mt-4 text-xs text-muted">Super admin accounts can only be created from the server with <code>npm run db:seed</code> (or by a developer) — never from this panel.</p>
+      <p className="mt-4 text-xs text-muted">Employees can make discount codes up to {EMPLOYEE_MAX.percent}% off or Rs. {EMPLOYEE_MAX.amount.toLocaleString()} off, and take up to {EMPLOYEE_MAX.percent}% off a manual order. Staff signing in on a new browser also enter a code from their email.</p>
+      <p className="mt-2 text-xs text-muted">Super admin accounts can only be created from the server with <code>npm run db:seed</code> (or by a developer) — never from this panel.</p>
     </>
   );
 }

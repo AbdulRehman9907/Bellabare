@@ -61,8 +61,9 @@ Other commands: `npm test` (unit tests), `npm run build`, `npm run db:seed` (loa
 | | Employee | Admin | Super admin |
 | --- | :-: | :-: | :-: |
 | Orders, products, coupons, homepage, reviews, support | ✓ | ✓ | ✓ |
+| Change prices of existing products, deal of the day, codes over 20% or Rs. 1,000 off, manual orders over 20% off | | ✓ | ✓ |
 | Delete products/orders, categories, customers, team (employees), settings, audit log | | ✓ | ✓ |
-| Ledger, partners, profit & cost figures, manage admins | | | ✓ |
+| Ledger, partners, profit & cost figures, manage admins, download a backup | | | ✓ |
 
 Super admins can't be created or edited from the panel, and nobody can raise their own role. Full matrix: Admin → *Roles & permissions*.
 
@@ -70,6 +71,8 @@ Super admins can't be created or edited from the panel, and nobody can raise the
 
 - **Sessions:** signed HTTP-only cookies (staff 12h, customers 30d), each with its own row in the database. Signing out deletes the row, so a copied cookie stops working. Every request re-checks the database, so deactivating someone or changing their role/password signs them out immediately.
 - **Server actions:** every admin action re-checks the role on the server and writes to the audit log. Next.js also rejects cross-site action calls.
+- **Staff sign-in codes:** on a browser that hasn't signed in before (or after 30 days, or after a password change), staff also enter a 6-digit code emailed to them. The person, and the owner when it's someone else, get an email when a new device signs in. If email ever stops working, set `ADMIN_EMAIL_CODE=off` in Vercel to sign in with the password alone, then remove it.
+- **Backups:** the owner can download all store data from Settings. Passwords and codes are left out, and every owner gets an email when a backup is taken.
 - **Passwords:** bcrypt (cost 12). Customers: 8+ characters with upper, lower, number and symbol; staff: 12+. Easy ones such as "P@ssw0rd1" are refused.
 - **Codes & reset links:** one-time codes and reset tokens are stored hashed and work once. Codes expire in 10 minutes with 5 attempts; links expire in 30 minutes.
 - **Sign-up** is kept apart from real accounts and tied to the browser that started it (`PendingSignup`), so nobody can set the password on someone else's sign-up.

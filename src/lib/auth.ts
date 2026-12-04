@@ -35,7 +35,8 @@ export async function createSession(kind: Kind, user: { id: string; tokenVersion
     .setExpirationTime(`${maxAge(kind)}s`)
     .sign(authSecret());
   (await cookies()).set(cookieName(kind), token, { ...cookieFlags, path: "/", maxAge: maxAge(kind) });
-  await rememberDevice(kind, user);
+  // Staff trust runs 30 days from the sign-in that used a code, not from the latest one
+  if (kind !== "admin" || !(await knownDevice(kind, user))) await rememberDevice(kind, user);
 }
 
 /** Ends the session itself, so a copy of the cookie stops working as well. */
@@ -62,13 +63,15 @@ async function readToken(kind: Kind) {
 
 // Wrong passwords are counted per account, so a stranger could use up the attempts and lock the owner out.
 // A browser that has signed in to the account before is counted on its own instead. It still needs the password.
+// Staff browsers are trusted for 30 days, then need an emailed sign-in code again (see admin-code.ts).
 const deviceCookie = (kind: Kind) => (kind === "admin" ? "bb_known_admin" : "bb_known");
 const deviceKey = (kind: Kind, user: { id: string; tokenVersion: number }, id: string) =>
-  createHmac("sha256", authSecret()).update(`device:${kind}:${user.id}:${user.tokenVersion}:${id}`).digest("hex");
+  // "v2" for staff: browsers trusted before sign-in codes existed must enter a code once
+  createHmac("sha256", authSecret()).update(`device${kind === "admin" ? "-v2" : ""}:${kind}:${user.id}:${user.tokenVersion}:${id}`).digest("hex");
 
 export async function rememberDevice(kind: Kind, user: { id: string; tokenVersion: number }) {
   const id = randomBytes(16).toString("hex");
-  (await cookies()).set(deviceCookie(kind), `${id}.${deviceKey(kind, user, id)}`, { ...cookieFlags, path: kind === "admin" ? "/admin" : "/account", maxAge: 60 * 60 * 24 * 180 });
+  (await cookies()).set(deviceCookie(kind), `${id}.${deviceKey(kind, user, id)}`, { ...cookieFlags, path: kind === "admin" ? "/admin" : "/account", maxAge: 60 * 60 * 24 * (kind === "admin" ? 30 : 180) });
 }
 
 /** The device's id when it has signed in to this account since the last password change, otherwise null. */

@@ -52,7 +52,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-export function ProductForm({ initial, categories, showCost = false }: { initial: Initial; categories: Category[]; showCost?: boolean }) {
+export function ProductForm({ initial, categories, showCost = false, canPrice = true }: { initial: Initial; categories: Category[]; showCost?: boolean; canPrice?: boolean }) {
   const [state, action, saving] = useActionState(saveProduct, null);
   const [name, setName] = useState(initial.name);
   const [slug, setSlug] = useState(initial.slug);
@@ -239,11 +239,11 @@ export function ProductForm({ initial, categories, showCost = false }: { initial
           </Section>
 
           <Section title="Pricing & stock">
-            <Field label="Price *">
-              <input name="price" type="number" min={1} required defaultValue={initial.price} className="field" />
+            <Field label="Price *" hint={canPrice ? undefined : "Only an admin can change prices."}>
+              <input name="price" type="number" min={1} required readOnly={!canPrice} defaultValue={initial.price} className={canPrice ? "field" : "field bg-sand text-muted"} />
             </Field>
             <Field label="Compare-at price" hint="Original price. Set higher than price to show a sale.">
-              <input name="compareAt" type="number" min={0} defaultValue={initial.compareAt} className="field" />
+              <input name="compareAt" type="number" min={0} readOnly={!canPrice} defaultValue={initial.compareAt} className={canPrice ? "field" : "field bg-sand text-muted"} />
             </Field>
             {showCost && (
               <Field label="Cost price" hint="What you pay per unit. Only super admins see this; used for profit.">

@@ -14,7 +14,7 @@ type Coupon = {
   expired: boolean; orders: number; discounted: number;
 };
 
-export function CouponManager({ coupons, currency }: { coupons: Coupon[]; currency: string }) {
+export function CouponManager({ coupons, currency, cap }: { coupons: Coupon[]; currency: string; cap: { percent: number; amount: number } | null }) {
   const [editing, setEditing] = useState<Coupon | "new" | null>(null);
   const [state, action, saving] = useActionState(saveCoupon, null);
   const [type, setType] = useState("PERCENTAGE");
@@ -30,6 +30,15 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
       setEditing(null);
     }
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Employees can't touch codes bigger than their cap
+  const locked = (c: Coupon) => !!cap && ((c.type === "PERCENTAGE" && c.value > cap.percent) || (c.type === "FIXED" && c.value > cap.amount));
+  const run = (fn: () => Promise<{ error?: string } | null | void>, done?: string) =>
+    start(async () => {
+      const res = await fn();
+      if (res && res.error) toast(res.error, { tone: "error" });
+      else if (done) toast(done, { tone: "info" });
+    });
 
   const describe = (c: Coupon) => (c.type === "PERCENTAGE" ? `${c.value}% off${c.maxDiscount ? ` (max ${p(c.maxDiscount)})` : ""}` : c.type === "FIXED" ? `${p(c.value)} off` : "Free delivery");
 
@@ -67,12 +76,18 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
                       {c.endsAt && `, ends ${new Date(c.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
                     </p>
                   </div>
-                  <Switch on={c.isActive} label={`Toggle ${c.code}`} onChange={() => start(() => toggleCoupon(c.id))} disabled={busy} />
-                  <button onClick={() => setEditing(c)} className="p-2 text-muted hover:text-ink" title="Edit"><Pencil size={15} /></button>
-                  <button
-                    onClick={async () => (await askConfirm(`Delete ${c.code}? Past orders keep their discount.`)) && start(async () => { await deleteCoupon(c.id); toast(`${c.code} deleted`, { tone: "info" }); })}
-                    className="p-2 text-muted hover:text-wine" title="Delete"
-                  ><Trash2 size={15} /></button>
+                  {locked(c) ? (
+                    <span className="text-xs text-muted" title="Only an admin can change this code">Admin only</span>
+                  ) : (
+                    <>
+                      <Switch on={c.isActive} label={`Toggle ${c.code}`} onChange={() => run(() => toggleCoupon(c.id))} disabled={busy} />
+                      <button onClick={() => setEditing(c)} className="p-2 text-muted hover:text-ink" title="Edit"><Pencil size={15} /></button>
+                      <button
+                        onClick={async () => (await askConfirm(`Delete ${c.code}? Past orders keep their discount.`)) && run(() => deleteCoupon(c.id), `${c.code} deleted`)}
+                        className="p-2 text-muted hover:text-wine" title="Delete"
+                      ><Trash2 size={15} /></button>
+                    </>
+                  )}
                 </li>
               );
             })}
@@ -99,7 +114,7 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
             </Field>
             {type !== "FREE_SHIPPING" && (
               <div className="grid grid-cols-2 gap-3">
-                <Field label={type === "PERCENTAGE" ? "Percent *" : "Amount *"}><input name="value" type="number" min={1} max={type === "PERCENTAGE" ? 90 : undefined} required defaultValue={current?.value || ""} className="field" /></Field>
+                <Field label={type === "PERCENTAGE" ? "Percent *" : "Amount *"}><input name="value" type="number" min={1} max={type === "PERCENTAGE" ? cap?.percent ?? 90 : cap?.amount} required defaultValue={current?.value || ""} className="field" /></Field>
                 {type === "PERCENTAGE" && <Field label="Max discount" hint="0 = no cap"><input name="maxDiscount" type="number" min={0} defaultValue={current?.maxDiscount ?? 0} className="field" /></Field>}
               </div>
             )}
@@ -122,6 +137,7 @@ export function CouponManager({ coupons, currency }: { coupons: Coupon[]; curren
         <div className="h-fit border border-dashed border-line p-6 text-sm text-muted">
           <p className="font-medium text-ink">How limits work</p>
           <ul className="mt-3 list-disc space-y-1.5 pl-5">
+            {cap && <li>As an employee you can make codes up to {cap.percent}% off or {p(cap.amount)} off. Ask an admin for bigger ones.</li>}
             <li>“Per customer” matches by account, email and phone, so the same person can&apos;t reuse a code with a new email.</li>
             <li>Cancelling an order gives the use back.</li>
             <li>Discounts are recalculated on the server — editing the page can&apos;t change them.</li>

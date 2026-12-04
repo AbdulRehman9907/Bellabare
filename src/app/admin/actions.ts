@@ -15,7 +15,8 @@ import { generateOtp, generateToken, safeEqualHex, sha256, staffPasswordError } 
 import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
 import { formatPrice, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
-import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { emailTime, sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { checkAdminCode, deviceName, emailCodeOn, resendAdminCode, startAdminCode } from "@/lib/admin-code";
 import { cut, firstName, isImageUrl, oneLine, tidy, wholeNumber } from "@/lib/input";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { trackToken } from "@/lib/order-access";
@@ -45,11 +46,50 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   const ok = await bcrypt.compare(str(f, "password").slice(0, 128), user?.password ?? DUMMY_HASH);
   if (!user || !ok || !isStaffRole(user.role)) return { error: "Incorrect email or password." };
   if (!user.isActive) return { error: "This account has been deactivated." };
+  const next = adminNext(str(f, "next"));
+  // A browser that hasn't signed in before also needs a code from the staff member's inbox
+  if (emailCodeOn() && !(await knownDevice("admin", user))) {
+    const problem = await startAdminCode(user);
+    if (problem) return { error: problem };
+    await audit(user, "auth.code_sent");
+    redirect(`/admin/login/code${next === "/admin" ? "" : `?next=${encodeURIComponent(next)}`}`);
+  }
+  await signIn(user);
+  redirect(next);
+}
+
+const adminNext = (next: string) => (isLocalPath(next) && /^\/admin(?![^/?])/.test(next) ? next : "/admin");
+
+async function signIn(user: { id: string; name: string; role: string; tokenVersion: number }) {
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await createSession("admin", user);
   await audit(user, "auth.login");
-  const next = str(f, "next");
-  redirect(isLocalPath(next) && /^\/admin(?![^/?])/.test(next) ? next : "/admin");
+}
+
+export async function verifyAdminCode(_: FormState, f: FormData): Promise<FormState> {
+  const limited = await limit("verify", "admin-code");
+  if (limited) return { error: limited };
+  const res = await checkAdminCode(str(f, "code", 20).replace(/\s/g, ""));
+  if ("error" in res) return { error: res.error };
+  const user = await db.user.findUnique({ where: { id: res.userId } });
+  if (!user || !user.isActive || !isStaffRole(user.role)) return { error: "This account can't sign in. Contact the store owner." };
+  await signIn(user);
+  // Tell them, and the owner when it's someone else, that a new device is now signed in
+  const device = await deviceName();
+  const when = emailTime();
+  sendEmailLater({ to: user.email, ...templates.staffNewDevice({ who: user.name, device, when, self: true, url: `${siteUrl()}/admin/settings` }) });
+  if (user.role !== "SUPERADMIN") {
+    const owners = await db.user.findMany({ where: { role: "SUPERADMIN", isActive: true }, select: { email: true }, take: 5 });
+    for (const o of owners) sendEmailLater({ to: o.email, ...templates.staffNewDevice({ who: user.name, device, when, self: false, url: `${siteUrl()}/admin/team` }) });
+  }
+  redirect(adminNext(str(f, "next")));
+}
+
+export async function resendCode(): Promise<FormState> {
+  const limited = await limit("otp", "admin-code");
+  if (limited) return { error: limited };
+  const problem = await resendAdminCode();
+  return problem ? { error: problem } : { ok: true, message: "A new code is on its way." };
 }
 
 export async function logout() {
@@ -140,9 +180,14 @@ export async function saveProduct(_: FormState, f: FormData): Promise<FormState>
   if (badNumber(f, "stock", 1_000_000)) return { error: "Enter a valid stock number." };
   if (badNumber(f, "costPrice")) return { error: "Enter a valid cost price." };
   if (!(await db.category.findUnique({ where: { id: categoryId }, select: { id: true } }))) return { error: "Choose a category." };
-  if (id && !(await db.product.findUnique({ where: { id }, select: { id: true } }))) return { error: "That product no longer exists." };
+  const existing = id ? await db.product.findUnique({ where: { id }, select: { price: true, compareAt: true } }) : null;
+  if (id && !existing) return { error: "That product no longer exists." };
 
   const compareAt = wholeNumber(str(f, "compareAt"));
+  // Employees can add products, but only an admin can change the price of one that's already for sale
+  if (existing && !can(actor.role, "products.price") && (price !== existing.price || (compareAt && compareAt > price ? compareAt : null) !== existing.compareAt)) {
+    return { error: "Only an admin can change prices. Put the old price back, or ask an admin." };
+  }
   let slug = makeSlug(str(f, "slug", 120) || name, "item");
   if (await db.product.findFirst({ where: { slug, NOT: id ? { id } : undefined } })) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
 

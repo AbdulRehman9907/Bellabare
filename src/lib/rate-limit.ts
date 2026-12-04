@@ -42,6 +42,7 @@ export const LIMITS = {
   supportAlertsDay: { max: 30, windowMs: DAY, message: "Too many alerts." },
   orderAlertsDay: { max: 60, windowMs: DAY, message: "Too many alerts." },
   stockAlertsDay: { max: 20, windowMs: DAY, message: "Too many alerts." },
+  backup: { max: 5, windowMs: 60 * 60_000, message: "Too many backups. Please try again in an hour." },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

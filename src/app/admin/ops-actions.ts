@@ -6,9 +6,9 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { assignableRoles, canManage, isStaffRole } from "@/lib/permissions";
+import { assignableRoles, can, canManage, discountAllowed, EMPLOYEE_MAX, isStaffRole } from "@/lib/permissions";
 import { staffPasswordError } from "@/lib/security";
-import { DEFAULT_STOREFRONT, getSettings, type Storefront } from "@/lib/settings";
+import { DEFAULT_STOREFRONT, getSettings, getStorefront, type Storefront } from "@/lib/settings";
 import { homeText, TEXT_LINES } from "@/lib/home-text";
 import { shippingFee } from "@/lib/pricing";
 import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
@@ -25,6 +25,8 @@ const s = (f: FormData, k: string, max = 300) => cut(tidy(f.get(k)).trim(), max)
 const n = (f: FormData, k: string) => wholeNumber(s(f, k)) ?? 0;
 
 /* ================= Coupons ================= */
+
+const tooBig = `Employees can make codes up to ${EMPLOYEE_MAX.percent}% off or Rs. ${EMPLOYEE_MAX.amount.toLocaleString()} off. Ask an admin for bigger ones.`;
 
 export async function saveCoupon(_: OpState, f: FormData): Promise<OpState> {
   const actor = await requireStaff("coupons");
@@ -43,7 +45,9 @@ export async function saveCoupon(_: OpState, f: FormData): Promise<OpState> {
   const startsAt = readDate(s(f, "startsAt"));
   const endsAt = readDate(s(f, "endsAt"));
   if (startsAt === undefined || endsAt === undefined) return { error: "Enter valid start and end dates." };
-  if (id && !(await db.coupon.findUnique({ where: { id }, select: { id: true } }))) return { error: "That code no longer exists." };
+  const old = id ? await db.coupon.findUnique({ where: { id }, select: { type: true, value: true } }) : null;
+  if (id && !old) return { error: "That code no longer exists." };
+  if ((old && !discountAllowed(actor.role, old)) || !discountAllowed(actor.role, { type, value })) return { error: tooBig };
   if (startsAt && endsAt && endsAt <= startsAt) return { error: "End date must be after the start date." };
   if (await db.coupon.findFirst({ where: { code, NOT: id ? { id } : undefined } })) return { error: "That code already exists." };
 
@@ -68,19 +72,24 @@ export async function saveCoupon(_: OpState, f: FormData): Promise<OpState> {
   return { ok: true, message: id ? `${code} updated.` : `${code} created.` };
 }
 
-export async function toggleCoupon(id: string) {
+export async function toggleCoupon(id: string): Promise<OpState> {
   const actor = await requireStaff("coupons");
   const c = await db.coupon.findUniqueOrThrow({ where: { id } });
+  if (!discountAllowed(actor.role, c)) return { error: tooBig };
   await db.coupon.update({ where: { id }, data: { isActive: !c.isActive } });
   await audit(actor, "coupon.toggle", c.code, String(!c.isActive));
   revalidatePath("/admin/coupons");
+  return { ok: true };
 }
 
-export async function deleteCoupon(id: string) {
+export async function deleteCoupon(id: string): Promise<OpState> {
   const actor = await requireStaff("coupons");
+  const found = await db.coupon.findUniqueOrThrow({ where: { id } });
+  if (!discountAllowed(actor.role, found)) return { error: tooBig };
   const c = await db.coupon.delete({ where: { id } });
   await audit(actor, "coupon.delete", c.code);
   revalidatePath("/admin/coupons");
+  return { ok: true };
 }
 
 /* ================= Storefront (homepage & essentials) ================= */
@@ -99,15 +108,18 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     button: s(f, `b${i}_button`, 30),
   })).filter((b) => b.title);
 
-  const dealProductId = s(f, "deal_productId", 40);
-  const dealPrice = n(f, "deal_price");
-  const dealActive = f.get("deal_active") === "on";
-  if (dealActive) {
+  // The deal sets a price, so employees can't change it: theirs is replaced by the one saved now
+  const keepDeal = !can(actor.role, "storefront.deal");
+  const saved = keepDeal ? (await getStorefront()).deal : null;
+  const dealProductId = saved ? saved.productId : s(f, "deal_productId", 40);
+  const dealPrice = saved ? saved.price : n(f, "deal_price");
+  const dealActive = saved ? saved.active : f.get("deal_active") === "on";
+  if (dealActive && !saved) {
     const p = await db.product.findUnique({ where: { id: dealProductId } });
     if (!p) return { error: "Choose a product for the deal." };
     if (dealPrice <= 0 || dealPrice >= p.price) return { error: `Deal price must be below the normal price (${p.price}).` };
   }
-  const dealEnd = readDate(s(f, "deal_endsAt"));
+  const dealEnd = saved ? (saved.endsAt ? new Date(saved.endsAt) : null) : readDate(s(f, "deal_endsAt"));
   if (dealEnd === undefined) return { error: "Enter a valid end date for the deal." };
 
   const sf: Storefront = {
@@ -124,7 +136,7 @@ export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> 
     },
     banners,
     showBanners: f.get("showBanners") === "on",
-    deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: dealEnd?.toISOString() ?? "", title: s(f, "deal_title", 60) },
+    deal: { active: dealActive, productId: dealProductId, price: dealPrice, endsAt: dealEnd?.toISOString() ?? "", title: saved ? saved.title : s(f, "deal_title", 60) },
     trust: [0, 1, 2, 3].map((i) => s(f, `trust${i}`, 60)).filter(Boolean),
     dealButton: s(f, "dealButton", 30),
     text: homeText(Object.fromEntries(TEXT_LINES.map(([key, l]) => {
@@ -376,6 +388,9 @@ export async function createManualOrder(input: unknown): Promise<{ ok: true; id:
   const settings = await getSettings();
   const subtotal = items.reduce((a, i) => a + i.price * i.quantity, 0);
   const discount = Math.min(d.discount, subtotal);
+  if (!can(actor.role, "orders.refund") && discount > Math.floor((subtotal * EMPLOYEE_MAX.percent) / 100)) {
+    return { ok: false, message: `Employees can take up to ${EMPLOYEE_MAX.percent}% off an order. Ask an admin for a bigger discount.` };
+  }
   const shipping = d.waiveShipping ? 0 : shippingFee(subtotal - discount, settings.shippingFee, settings.freeShippingOver);
   try {
     const order = await db.$transaction(async (tx) => {

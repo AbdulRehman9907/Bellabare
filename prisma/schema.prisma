@@ -71,6 +71,19 @@ model PendingSignup {
   @@index([expiresAt])
 }
 
+/// A staff sign-in waiting for its emailed code. Belongs to the browser that entered the password
+model AdminCode {
+  id        String   @id // hash of a random value in that browser's cookie
+  userId    String
+  codeHash  String
+  attempts  Int      @default(0)
+  sentAt    DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 model Category {
   id          String    @id @default(cuid())
   name        String

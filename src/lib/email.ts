@@ -202,6 +202,36 @@ export const templates = {
         <p style="font-size:13px;color:#71656b">It expires in 10 minutes. If you didn't request this, you can ignore this email.</p>`),
     };
   },
+  staffSignInCode(code: string, device: string) {
+    return {
+      subject: `${code} is your Bellabare admin sign-in code`,
+      text: `Your admin password was just entered on ${device}. To finish signing in, enter this code: ${code}. It expires in 10 minutes.
+
+If this wasn't you, don't share the code. Change your password straight away from the admin sign-in page ("Forgot password?").`,
+      html: layout("Your sign-in code", `<p>Your admin password was just entered on <strong>${esc(device)}</strong>. To finish signing in, enter this code:</p>
+        <p style="font-size:32px;letter-spacing:8px;font-weight:600;background:#fff;border:1px solid #e0dcdb;padding:16px;text-align:center">${code}</p>
+        <p style="font-size:13px;color:#71656b">It expires in 10 minutes. If this wasn't you, don't share the code, and change your password straight away from the admin sign-in page ("Forgot password?").</p>`),
+    };
+  },
+  staffNewDevice(m: { who: string; device: string; when: string; self: boolean; url: string }) {
+    const who = noLinks(m.who);
+    const line = m.self ? `Your admin account was just signed in to on ${m.device}, ${m.when}.` : `${who} just signed in to the admin panel on a new device: ${m.device}, ${m.when}.`;
+    const advice = m.self ? "If this wasn't you, change your password now. That signs out every device." : "If you don't expect this, deactivate their account from the Team page.";
+    return {
+      subject: m.self ? "New sign-in to your Bellabare admin account" : `${who} signed in on a new device`,
+      text: `${line}
+
+${advice} ${m.url}`,
+      html: layout(m.self ? "New sign-in" : "Staff sign-in on a new device", `<p>${esc(line)}</p><p>${esc(advice)}</p>${button(m.url, m.self ? "Open admin" : "Open the Team page")}`),
+    };
+  },
+  backupTaken(m: { who: string; when: string }) {
+    return {
+      subject: "A Bellabare backup was downloaded",
+      text: `${noLinks(m.who)} downloaded a full backup of the store's data, ${m.when}. If you don't expect this, change your password and check the audit log.`,
+      html: layout("A backup was downloaded", `<p><strong>${esc(noLinks(m.who))}</strong> downloaded a full backup of the store's data, ${esc(m.when)}.</p><p>If you don't expect this, change your password and check the audit log.</p>`),
+    };
+  },
   staffEmailChanged(email: string) {
     return {
       subject: "Your Bellabare admin email was changed",
@@ -266,3 +296,6 @@ export const templates = {
 export function siteUrl() {
   return (process.env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
 }
+
+/** "4 Dec 2026, 2:15 pm", in Pakistan time, for emails. */
+export const emailTime = (d = new Date()) => d.toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) + " (Pakistan time)";

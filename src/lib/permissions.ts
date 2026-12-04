@@ -35,6 +35,9 @@ export const PERMISSIONS = {
   ledger: SUPER,
   partners: SUPER,
   "finance.view": SUPER, // profit & cost figures on the dashboard
+  "products.price": ADMIN, // change the price of a product that already exists
+  "storefront.deal": ADMIN, // the deal of the day sets a price too
+  backup: SUPER,
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -69,4 +72,15 @@ export function assignableRoles(actorRole: string): Role[] {
   if (actorRole === "SUPERADMIN") return ["ADMIN", "EMPLOYEE"];
   if (actorRole === "ADMIN") return ["EMPLOYEE"];
   return [];
+}
+
+/** The biggest discount an employee may give. Admins and the owner have no cap. */
+export const EMPLOYEE_MAX = { percent: 20, amount: 1000 } as const;
+
+/** False when an employee tries to make or touch a discount bigger than their cap. */
+export function discountAllowed(role: string, d: { type: string; value: number }) {
+  if (rank(role) >= ADMIN) return true;
+  if (d.type === "PERCENTAGE") return d.value <= EMPLOYEE_MAX.percent;
+  if (d.type === "FIXED") return d.value <= EMPLOYEE_MAX.amount;
+  return true;
 }

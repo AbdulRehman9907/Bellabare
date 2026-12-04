@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignableRoles, can, canManage } from "@/lib/permissions";
+import { assignableRoles, can, canManage, discountAllowed } from "@/lib/permissions";
 import { netProfit, profitShares } from "@/lib/finance";
 
 describe("role permissions", () => {
@@ -49,5 +49,24 @@ describe("profit split", () => {
   });
   it("computes net profit", () => {
     expect(netProfit({ revenue: 100000, cogs: 42000, expenses: 20000 })).toBe(38000);
+  });
+});
+
+describe("employee limits", () => {
+  it("caps the discounts an employee can make", () => {
+    expect(discountAllowed("EMPLOYEE", { type: "PERCENTAGE", value: 20 })).toBe(true);
+    expect(discountAllowed("EMPLOYEE", { type: "PERCENTAGE", value: 21 })).toBe(false);
+    expect(discountAllowed("EMPLOYEE", { type: "FIXED", value: 1000 })).toBe(true);
+    expect(discountAllowed("EMPLOYEE", { type: "FIXED", value: 1001 })).toBe(false);
+    expect(discountAllowed("EMPLOYEE", { type: "FREE_SHIPPING", value: 0 })).toBe(true);
+    expect(discountAllowed("ADMIN", { type: "PERCENTAGE", value: 90 })).toBe(true);
+  });
+
+  it("keeps prices, the deal and backups away from employees", () => {
+    expect(can("EMPLOYEE", "products.price")).toBe(false);
+    expect(can("EMPLOYEE", "storefront.deal")).toBe(false);
+    expect(can("ADMIN", "products.price")).toBe(true);
+    expect(can("ADMIN", "backup")).toBe(false);
+    expect(can("SUPERADMIN", "backup")).toBe(true);
   });
 });
