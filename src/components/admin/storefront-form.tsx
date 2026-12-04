@@ -71,7 +71,7 @@ export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; prod
     <form
       // Sent by hand because React clears a form after an action, which would lose edits when there's an error
       onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startTransition(() => action(data)); }}
-      className="space-y-4 pb-24"
+      className="space-y-4 pb-40 lg:pb-24"
     >
       <Section title="Promo bar" desc="The thin strip at the very top of every page."
         aside={<label className="flex items-center gap-2 text-xs">Show<input type="checkbox" name="promo_show" defaultChecked={sf.promoBar.show} className="h-4 w-4 accent-[#1c1a17]" /></label>}>
@@ -155,7 +155,7 @@ export function StorefrontForm({ sf, products, canDeal }: { sf: Storefront; prod
         </Section>
       ))}
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white/95 backdrop-blur lg:left-60">
+      <div className="fixed inset-x-0 bottom-[calc(62px+env(safe-area-inset-bottom))] z-20 border-t border-line bg-white/95 backdrop-blur lg:bottom-0 lg:left-60">
         <div className="mx-auto flex max-w-[1280px] items-center justify-end gap-3 px-4 py-3 md:px-8">
           <a href="/" target="_blank" className="btn-light h-10 px-4"><ExternalLink size={14} /> Preview store</a>
           <button disabled={pending} className="btn-dark h-10">{pending ? "Publishing…" : "Publish changes"}</button>

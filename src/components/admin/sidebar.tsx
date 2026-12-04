@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  BookOpen, ExternalLink, FolderTree, Handshake, LayoutGrid, LifeBuoy, LogOut, Menu, MessageSquareQuote, MoreHorizontal, Package,
+  BookOpen, ExternalLink, FileText, FolderTree, Handshake, LayoutGrid, LifeBuoy, LogOut, Menu, MessageSquareQuote, MoreHorizontal, Package,
   PanelsTopLeft, ScrollText, Settings, ShoppingCart, Tag, UserCog, Users, Wallet, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     title: "Marketing",
     items: [
       { href: "/admin/storefront", label: "Homepage", icon: PanelsTopLeft, perm: "storefront" },
+      { href: "/admin/pages", label: "Pages", icon: FileText, perm: "storefront" },
       { href: "/admin/coupons", label: "Coupons", icon: Tag, perm: "coupons" },
     ],
   },

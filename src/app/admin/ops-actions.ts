@@ -10,6 +10,7 @@ import { assignableRoles, can, canManage, discountAllowed, EMPLOYEE_MAX, isStaff
 import { staffPasswordError } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, getStorefront, type Storefront } from "@/lib/settings";
 import { homeText, TEXT_LINES } from "@/lib/home-text";
+import { cleanPages } from "@/lib/pages";
 import { shippingFee } from "@/lib/pricing";
 import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { alertLowStock } from "@/lib/notify";
@@ -96,6 +97,24 @@ export async function deleteCoupon(id: string): Promise<OpState> {
 
 const safeHref = (v: string) => (isLocalPath(v) ? v : "/shop");
 const safeImg = (v: string) => (isImageUrl(v) ? v : "");
+
+/** The help page and policy pages. Everything is cleaned and size-limited by cleanPages. */
+export async function savePages(_: OpState, f: FormData): Promise<OpState> {
+  const actor = await requireStaff("storefront");
+  const raw = tidy(f.get("pages"));
+  if (!raw || raw.length > 200_000) return { error: "Those pages are too long to save." };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: "Something went wrong. Reload the page and try again." };
+  }
+  const pages = cleanPages(parsed);
+  await db.setting.upsert({ where: { key: "pages" }, update: { value: JSON.stringify(pages) }, create: { key: "pages", value: JSON.stringify(pages) } });
+  await audit(actor, "pages.update");
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Pages updated." };
+}
 
 export async function saveStorefront(_: OpState, f: FormData): Promise<OpState> {
   const actor = await requireStaff("storefront");
