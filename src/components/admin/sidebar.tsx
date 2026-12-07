@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   BookOpen, ExternalLink, FileText, FolderTree, Handshake, LayoutGrid, LifeBuoy, LogOut, Menu, MessageSquareQuote, MoreHorizontal, Package,
   PanelsTopLeft, ScrollText, Settings, ShoppingCart, Tag, UserCog, Users, Wallet, X,
+  PackagePlus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { can, ROLE_LABEL, type Permission } from "@/lib/permissions";
@@ -47,6 +48,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     title: "Finance",
     items: [
       { href: "/admin/ledger", label: "Ledger", icon: Wallet, perm: "ledger" },
+      { href: "/admin/purchases", label: "Purchases", icon: PackagePlus, perm: "ledger" },
       { href: "/admin/partners", label: "Partners", icon: Handshake, perm: "partners" },
     ],
   },

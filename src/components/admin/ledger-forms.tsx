@@ -4,7 +4,7 @@ import { askConfirm } from "@/components/admin/confirm";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeftRight, Banknote, Building2, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { adjustAccount, deleteAccount, deleteExpense, saveAccount, saveExpense, transferFunds, type FinState } from "@/app/admin/finance-actions";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, todayInput } from "@/lib/utils";
 import { useToast } from "../toast";
 import { Field, Notice } from "./form-bits";
 
@@ -31,10 +31,11 @@ export function ExpenseForm({ accounts, categories, currency }: { accounts: { id
     <form ref={ref} action={action} data-keep={!!state?.error} className="rounded-lg border border-line bg-white">
       <h2 className="border-b border-line px-5 py-4 text-sm font-medium">Log an expense</h2>
       <div className="space-y-3 p-5">
+        <p className="text-xs text-muted">Buying suits? Use <a href="/admin/purchases" className="underline">Purchases</a> instead, so the stock is added and profit stays right.</p>
         <Field label="What was it for?"><input name="title" required maxLength={120} className="field h-9" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount"><input name="amount" type="number" min={1} required className="field h-9" /></Field>
-          <Field label="Date"><input name="date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="field h-9" /></Field>
+          <Field label="Date"><input name="date" type="date" defaultValue={todayInput()} className="field h-9" /></Field>
         </div>
         <Field label="Category"><select name="category" className="field h-9">{categories.map((c) => <option key={c}>{c}</option>)}</select></Field>
         <Field label="Paid to"><input name="recipient" maxLength={80} className="field h-9" /></Field>

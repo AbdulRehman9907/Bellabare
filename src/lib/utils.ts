@@ -45,6 +45,11 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** Today as YYYY-MM-DD in Pakistan time, for date fields: just after midnight it's already tomorrow here but not in UTC. */
+export function todayInput() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+}
+
 export function formatDate(d: Date | string) {
   return new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }

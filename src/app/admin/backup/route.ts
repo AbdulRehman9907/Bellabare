@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   const limited = await limitShared("backup", me.id);
   if (limited) return reply(limited, 429);
 
-  const [users, categories, products, reviews, customers, orders, orderItems, coupons, supportMessages, supportNotes, savedBags, emailOptOuts, accounts, expenses, partners, investments, auditLogs, subscribers, settings] = await Promise.all([
+  const [users, categories, products, reviews, customers, orders, orderItems, coupons, supportMessages, supportNotes, savedBags, emailOptOuts, accounts, expenses, partners, investments, auditLogs, subscribers, settings, suppliers, purchases, purchaseItems, supplierPayments, profitPayouts] = await Promise.all([
     db.user.findMany({ omit: { password: true, otpHash: true, resetHash: true, otpExpiresAt: true, resetExpiresAt: true, otpAttempts: true, otpSentAt: true } }),
     db.category.findMany(),
     db.product.findMany(),
@@ -50,13 +50,18 @@ export async function POST(req: Request) {
     db.auditLog.findMany(),
     db.subscriber.findMany(),
     db.setting.findMany(),
+    db.supplier.findMany(),
+    db.purchase.findMany(),
+    db.purchaseItem.findMany(),
+    db.supplierPayment.findMany(),
+    db.profitPayout.findMany(),
   ]);
   const now = new Date();
   const file = JSON.stringify({
     app: "Bellabare",
     createdAt: now.toISOString(),
     note: "Full copy of the store's data. Passwords are not included: after a restore, everyone resets theirs with \"Forgot password?\". Product photos stay in Vercel Blob.",
-    tables: { users, categories, products, reviews, customers, orders, orderItems, coupons, supportMessages, supportNotes, savedBags, emailOptOuts, accounts, expenses, partners, investments, auditLogs, subscribers, settings },
+    tables: { users, categories, products, reviews, customers, orders, orderItems, coupons, supportMessages, supportNotes, savedBags, emailOptOuts, accounts, expenses, partners, investments, auditLogs, subscribers, settings, suppliers, purchases, purchaseItems, supplierPayments, profitPayouts },
   });
 
   await audit(me, "backup.download", "", `${orders.length} orders, ${customers.length} customers`);

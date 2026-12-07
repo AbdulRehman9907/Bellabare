@@ -7,12 +7,12 @@ import { db } from "@/lib/db";
 import { requireStaff } from "@/lib/auth";
 import { audit } from "@/lib/audit";
 import { assignableRoles, can, canManage, discountAllowed, EMPLOYEE_MAX, isStaffRole } from "@/lib/permissions";
-import { staffPasswordError } from "@/lib/security";
+import { generateToken, staffPasswordError, staffResetHash } from "@/lib/security";
 import { DEFAULT_STOREFRONT, getSettings, getStorefront, type Storefront } from "@/lib/settings";
 import { homeText, TEXT_LINES } from "@/lib/home-text";
 import { cleanPages } from "@/lib/pages";
 import { shippingFee } from "@/lib/pricing";
-import { sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
+import { emailTime, sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { alertLowStock } from "@/lib/notify";
 import { trackToken } from "@/lib/order-access";
 import { recomputeRating } from "@/lib/ratings";
@@ -248,7 +248,8 @@ export async function createStaff(_: OpState, f: FormData): Promise<OpState> {
   const password = s(f, "password", 200);
   if (!name) return { error: "Name is required." };
   if (!email) return { error: "Enter a valid email." };
-  if (!assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't create that role." };
+  if (!(assignableRoles(actor.role) as string[]).includes(role)) return { error: "You can't create that role." };
+  if (role === "SUPERADMIN") return inviteOwner(actor, name, email, s(f, "partnerId", 40));
   const err = staffPasswordError(password);
   if (err) return { error: err };
   if (await db.user.findUnique({ where: { email } })) return { error: "That email is already registered." };
@@ -265,7 +266,8 @@ export async function updateStaff(_: OpState, f: FormData): Promise<OpState> {
   if (!target || !isStaffRole(target.role)) return { error: "User not found." };
   if (!canManage(actor, target)) return { error: "You don't have permission to change this account." };
   const role = s(f, "role");
-  if (role && !assignableRoles(actor.role).includes(role as "ADMIN" | "EMPLOYEE")) return { error: "You can't assign that role." };
+  // Owners are only ever added by invite, never by promoting an existing account
+  if (role && (role === "SUPERADMIN" || !(assignableRoles(actor.role) as string[]).includes(role))) return { error: "You can't assign that role." };
   const password = s(f, "password", 200);
   if (password) {
     const err = staffPasswordError(password);
@@ -285,6 +287,84 @@ export async function updateStaff(_: OpState, f: FormData): Promise<OpState> {
   await audit(actor, "team.update", target.email, [roleChanged && `role ${target.role}→${role}`, password && "password reset"].filter(Boolean).join(", "));
   revalidatePath("/admin/team");
   return { ok: true, message: "Saved." };
+}
+
+/**
+ * A new owner is invited by email and picks their own password from the link, so nobody else ever knows it.
+ * Until they accept, the person who invited them can cancel. After that, the account is theirs alone.
+ */
+async function inviteOwner(actor: { id: string; name: string; role: string }, name: string, email: string, partnerId: string): Promise<OpState> {
+  if (await db.user.findUnique({ where: { email } })) return { error: "That email is already registered." };
+  if (partnerId) {
+    const partner = await db.partner.findUnique({ where: { id: partnerId }, select: { userId: true, leftAt: true } });
+    if (!partner || partner.leftAt) return { error: "Choose a current partner, or none." };
+    if (partner.userId) return { error: "That partner is already linked to a login." };
+  }
+  const token = generateToken();
+  const user = await db.$transaction(async (tx) => {
+    const u = await tx.user.create({
+      data: {
+        name, email, role: "SUPERADMIN", isVerified: true, createdById: actor.id, invitedAt: new Date(),
+        // Nobody knows this password: the owner sets their own from the invite link
+        password: await bcrypt.hash(generateToken(), 12),
+        resetHash: staffResetHash(token), resetExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000),
+      },
+    });
+    if (partnerId) await tx.partner.updateMany({ where: { id: partnerId, userId: null }, data: { userId: u.id } });
+    return u;
+  });
+  const sent = await sendEmail({ to: email, ...templates.ownerInvite(`${siteUrl()}/admin/login/reset?token=${token}`, actor.name) });
+  await audit(actor, "team.invite_owner", email);
+  revalidatePath("/admin/team");
+  revalidatePath("/admin/partners");
+  if (!sent) return { ok: true, message: `${user.name} was added, but the invite email didn't send. Cancel the invite and try again.` };
+  return { ok: true, message: `Invite sent to ${email}. The link works for 7 days.` };
+}
+
+/** Only the owner who sent an invite can take it back, and only before it's accepted. */
+export async function cancelInvite(id: string): Promise<OpState> {
+  const actor = await requireStaff("team");
+  if (actor.role !== "SUPERADMIN") return { error: "You don't have permission to do that." };
+  const target = await db.user.findUnique({ where: { id }, select: { id: true, email: true, invitedAt: true, createdById: true, role: true } });
+  if (!target || target.role !== "SUPERADMIN" || !target.invitedAt) return { error: "That invite was already accepted or cancelled." };
+  if (target.createdById !== actor.id) return { error: "Only the owner who sent this invite can cancel it." };
+  // Checked again in the delete, so an invite accepted a moment ago is never removed
+  const removed = await db.$transaction(async (tx) => {
+    const res = await tx.user.deleteMany({ where: { id, invitedAt: { not: null } } });
+    if (res.count) await tx.partner.updateMany({ where: { userId: id }, data: { userId: null } });
+    return res.count;
+  });
+  if (!removed) return { error: "That invite was just accepted, so it can't be cancelled." };
+  await audit(actor, "team.cancel_invite", target.email);
+  revalidatePath("/admin/team");
+  revalidatePath("/admin/partners");
+  return { ok: true, message: "Invite cancelled." };
+}
+
+/**
+ * Emergency freeze: if an owner's account may have been broken into, another owner can lock it at once.
+ * It signs them out everywhere and blocks sign-in. Only the real owner can unlock it, with Forgot password,
+ * because that needs their own email inbox. Both owners are emailed straight away.
+ */
+export async function freezeOwner(id: string): Promise<OpState> {
+  const actor = await requireStaff("team");
+  if (actor.role !== "SUPERADMIN") return { error: "You don't have permission to do that." };
+  if (id === actor.id) return { error: "You can't freeze your own account." };
+  const target = await db.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, role: true, invitedAt: true, frozenAt: true, isActive: true } });
+  if (!target || target.role !== "SUPERADMIN" || target.invitedAt) return { error: "Only an owner who has accepted their invite can be frozen." };
+  if (target.frozenAt) return { error: `${target.name} is already frozen.` };
+  await db.$transaction([
+    db.user.update({ where: { id }, data: { frozenAt: new Date(), frozenById: actor.id, tokenVersion: { increment: 1 } } }),
+    db.session.deleteMany({ where: { userId: id } }),
+    db.adminCode.deleteMany({ where: { userId: id } }),
+  ]);
+  const when = emailTime();
+  sendEmailLater({ to: target.email, ...templates.ownerFrozen({ who: target.name, by: actor.name, when, self: true, url: `${siteUrl()}/admin/login/forgot` }) });
+  const others = await db.user.findMany({ where: { role: "SUPERADMIN", isActive: true, invitedAt: null, id: { not: id } }, select: { email: true }, take: 5 });
+  for (const o of others) sendEmailLater({ to: o.email, ...templates.ownerFrozen({ who: target.name, by: actor.name, when, self: false, url: `${siteUrl()}/admin/team` }) });
+  await audit(actor, "team.freeze", target.email);
+  revalidatePath("/admin/team");
+  return { ok: true, message: `${target.name} is frozen and signed out everywhere. They can unlock it with Forgot password.` };
 }
 
 export async function setUserActive(id: string, on: boolean): Promise<OpState> {

@@ -109,3 +109,6 @@ export function networkOf(ip: string) {
   const all = tail === undefined ? a : [...a, ...Array<string>(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
   return `${all.slice(0, 4).map((x) => x.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
+
+/** Staff reset and invite links. Hashed with a prefix, so a staff link never works on the customer reset page or the other way round. */
+export const staffResetHash = (token: string) => sha256(`staff:${token}`);

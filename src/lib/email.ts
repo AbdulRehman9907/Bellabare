@@ -225,6 +225,43 @@ ${advice} ${m.url}`,
       html: layout(m.self ? "New sign-in" : "Staff sign-in on a new device", `<p>${esc(line)}</p><p>${esc(advice)}</p>${button(m.url, m.self ? "Open admin" : "Open the Team page")}`),
     };
   },
+  moneyDeleted(m: { who: string; what: string; amount: string; when: string }) {
+    const who = noLinks(m.who), what = noLinks(m.what);
+    return {
+      subject: "A Bellabare money record was deleted",
+      text: `${who} deleted ${what} (${m.amount}), ${m.when}. If you didn't agree to this, check the audit log and talk to your partner.`,
+      html: layout("A money record was deleted", `<p><strong>${esc(who)}</strong> deleted ${esc(what)} (<strong>${esc(m.amount)}</strong>), ${esc(m.when)}.</p><p>If you didn't agree to this, check the audit log and talk to your partner.</p>`),
+    };
+  },
+  ownerInvite(url: string, by: string) {
+    const who = noLinks(by);
+    return {
+      subject: "You've been added as an owner of Bellabare",
+      text: `${who} added you as a super admin (owner) of the Bellabare store. Choose your password here (valid for 7 days): ${url}
+
+Only you can change or remove this account once it's set up.`,
+      html: layout("You've been added as an owner", `<p><strong>${esc(who)}</strong> added you as a super admin (owner) of the Bellabare store. Choose your password to set up your account. The link is valid for 7 days.</p>${button(url, "Set up my account")}
+        <p style="font-size:13px;color:#71656b">Once it's set up, only you can change or remove this account.</p>`),
+    };
+  },
+  ownerFrozen(m: { who: string; by: string; when: string; self: boolean; url: string }) {
+    const who = noLinks(m.who), by = noLinks(m.by);
+    const lead = m.self ? `${by} froze your admin account for safety, ${m.when}. You've been signed out everywhere.` : `${by} froze ${who}'s admin account for safety, ${m.when}.`;
+    const tail = m.self ? "To unlock it, use Forgot password on the admin sign-in page and choose a new password." : "Only they can unlock it, by resetting their password.";
+    return {
+      subject: m.self ? "Your Bellabare admin account was frozen" : `${who}'s Bellabare admin account was frozen`,
+      text: `${lead} ${tail}${m.self ? ` ${m.url}` : ""}`,
+      html: layout(m.self ? "Your admin account was frozen" : "An owner account was frozen", `<p>${esc(lead)}</p><p>${esc(tail)}</p>${m.self ? button(m.url, "Unlock my account") : ""}`),
+    };
+  },
+  ownerUnfrozen(m: { who: string; when: string }) {
+    const who = noLinks(m.who);
+    return {
+      subject: `${who}'s Bellabare admin account was unlocked`,
+      text: `${who} reset their password and unlocked their admin account, ${m.when}.`,
+      html: layout("An owner account was unlocked", `<p><strong>${esc(who)}</strong> reset their password and unlocked their admin account, ${esc(m.when)}.</p>`),
+    };
+  },
   backupTaken(m: { who: string; when: string }) {
     return {
       subject: "A Bellabare backup was downloaded",

@@ -10,3 +10,9 @@ describe("keepKnownColumns", () => {
     expect(keepKnownColumns([{ email: "a@b.co", otpHash: null }], "User")).toEqual([{ email: "a@b.co", otpHash: null }]);
   });
 });
+
+describe("keepKnownColumns on the new money tables", () => {
+  it("keeps a supplier bill's columns and drops unknown ones", () => {
+    expect(keepKnownColumns([{ id: "p1", supplierId: "s", total: 5000, status: "RECEIVED", junk: 1 }], "Purchase")).toEqual([{ id: "p1", supplierId: "s", total: 5000, status: "RECEIVED" }]);
+  });
+});

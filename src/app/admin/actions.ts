@@ -11,7 +11,7 @@ import { createSession, destroySession, knownDevice, rememberDevice, requireStaf
 import { audit } from "@/lib/audit";
 import { can, isStaffRole } from "@/lib/permissions";
 import { limit, limitAccount, limitShared } from "@/lib/rate-limit";
-import { generateOtp, generateToken, safeEqualHex, sha256, staffPasswordError } from "@/lib/security";
+import { generateOtp, generateToken, safeEqualHex, sha256, staffPasswordError, staffResetHash } from "@/lib/security";
 import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
 import { formatPrice, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
@@ -46,6 +46,7 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   const ok = await bcrypt.compare(str(f, "password").slice(0, 128), user?.password ?? DUMMY_HASH);
   if (!user || !ok || !isStaffRole(user.role)) return { error: "Incorrect email or password." };
   if (!user.isActive) return { error: "This account has been deactivated." };
+  if (user.frozenAt) return { error: FROZEN };
   const next = adminNext(str(f, "next"));
   // A browser that hasn't signed in before also needs a code from the staff member's inbox
   if (emailCodeOn() && !(await knownDevice("admin", user))) {
@@ -57,6 +58,8 @@ export async function login(_: FormState, f: FormData): Promise<FormState> {
   await signIn(user);
   redirect(next);
 }
+
+const FROZEN = "This account was frozen for safety. Use Forgot password to unlock it.";
 
 const adminNext = (next: string) => (isLocalPath(next) && /^\/admin(?![^/?])/.test(next) ? next : "/admin");
 
@@ -73,6 +76,7 @@ export async function verifyAdminCode(_: FormState, f: FormData): Promise<FormSt
   if ("error" in res) return { error: res.error };
   const user = await db.user.findUnique({ where: { id: res.userId } });
   if (!user || !user.isActive || !isStaffRole(user.role)) return { error: "This account can't sign in. Contact the store owner." };
+  if (user.frozenAt) return { error: FROZEN };
   await signIn(user);
   // Tell them, and the owner when it's someone else, that a new device is now signed in
   const device = await deviceName();
@@ -97,8 +101,6 @@ export async function logout() {
   redirect("/admin/login");
 }
 
-// Hashed with a prefix, so a staff link never works on the customer reset page or the other way round
-const staffResetHash = (token: string) => sha256(`staff:${token}`);
 
 export async function forgotAdminPassword(_: FormState, f: FormData): Promise<FormState> {
   const limited = await limit("reset", "admin");
@@ -141,9 +143,16 @@ export async function resetAdminPassword(_: FormState, f: FormData): Promise<For
   // The link is checked again in the update, so it can only be used once
   const { count } = await db.user.updateMany({
     where: { id: user.id, ...where },
-    data: { password: await bcrypt.hash(password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 } },
+    // Choosing a password also accepts an owner invite and unlocks a frozen account: both need this inbox
+    data: { password: await bcrypt.hash(password, 12), resetHash: null, resetExpiresAt: null, tokenVersion: { increment: 1 }, invitedAt: null, frozenAt: null, frozenById: null },
   });
   if (!count) return invalid;
+  if (user.frozenAt) {
+    const owners = await db.user.findMany({ where: { role: "SUPERADMIN", isActive: true, invitedAt: null }, select: { email: true }, take: 5 });
+    const mail = templates.ownerUnfrozen({ who: user.name, when: emailTime() });
+    for (const o of owners) sendEmailLater({ to: o.email, ...mail });
+  }
+  if (user.invitedAt) await audit(user, "auth.invite_accepted");
   await rememberDevice("admin", { id: user.id, tokenVersion: user.tokenVersion + 1 });
   await audit(user, "auth.password_reset");
   sendEmailLater({ to: user.email, ...templates.staffPasswordChanged() });

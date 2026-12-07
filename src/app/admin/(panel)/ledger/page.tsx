@@ -74,7 +74,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
                 {sp.range && <input type="hidden" name="range" value={sp.range} />}
                 <select name="category" defaultValue={sp.category ?? ""} className="field h-8 w-auto text-xs">
                   <option value="">All categories</option>
-                  {EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                  {[...new Set([...EXPENSE_CATEGORIES, ...byCategory.map((c) => c.category)])].map((c) => <option key={c}>{c}</option>)}
                 </select>
                 <button className="btn-light h-8 px-3 text-xs">Filter</button>
               </form>

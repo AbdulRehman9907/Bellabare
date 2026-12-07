@@ -1,6 +1,7 @@
 // Pure finance helpers (Aura's ledger + partner equity logic), unit-tested in tests/.
 
-export const EXPENSE_CATEGORIES = ["Inventory", "Marketing", "Salaries", "Owner draw", "Shipping", "Rent", "Utilities", "Equipment", "Packaging", "Other"] as const;
+/** Buying suits isn't an expense: it goes through Purchases, so its cost counts once, when the suit sells. */
+export const EXPENSE_CATEGORIES = ["Marketing", "Salaries", "Owner draw", "Shipping", "Rent", "Utilities", "Equipment", "Packaging", "Other"] as const;
 
 export type SplitModel = "CAPITAL" | "EQUAL" | "CUSTOM";
 

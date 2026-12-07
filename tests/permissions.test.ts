@@ -21,8 +21,9 @@ describe("team rules (no privilege escalation)", () => {
   const sa = { id: "1", role: "SUPERADMIN" };
   const ad = { id: "2", role: "ADMIN" };
   const em = { id: "3", role: "EMPLOYEE" };
-  it("nobody can grant super admin", () => {
-    expect(assignableRoles("SUPERADMIN")).not.toContain("SUPERADMIN");
+  it("only an owner can invite another owner", () => {
+    // Owners can invite another owner (by email invite); admins never can
+    expect(assignableRoles("SUPERADMIN")).toEqual(["SUPERADMIN", "ADMIN", "EMPLOYEE"]);
     expect(assignableRoles("ADMIN")).toEqual(["EMPLOYEE"]);
     expect(assignableRoles("EMPLOYEE")).toEqual([]);
   });

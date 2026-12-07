@@ -56,7 +56,7 @@ export function can(role: string, permission: Permission) {
 
 /**
  * Aura's team rules:
- * - nobody can create or promote to SUPERADMIN from the panel
+ * - only a SUPERADMIN can add another SUPERADMIN, by email invite (they choose their own password)
  * - only SUPERADMIN can create/manage ADMINs
  * - nobody can edit a SUPERADMIN account except themselves (via Settings)
  * - you can never manage your own role / status from the team page
@@ -69,7 +69,7 @@ export function canManage(actor: { id: string; role: string }, target: { id: str
 }
 
 export function assignableRoles(actorRole: string): Role[] {
-  if (actorRole === "SUPERADMIN") return ["ADMIN", "EMPLOYEE"];
+  if (actorRole === "SUPERADMIN") return ["SUPERADMIN", "ADMIN", "EMPLOYEE"];
   if (actorRole === "ADMIN") return ["EMPLOYEE"];
   return [];
 }

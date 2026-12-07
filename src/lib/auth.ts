@@ -83,7 +83,7 @@ export async function knownDevice(kind: Kind, user: { id: string; tokenVersion: 
 
 const safeUserSelect = {
   id: true, name: true, email: true, phone: true, role: true, isActive: true, isVerified: true,
-  tokenVersion: true, address: true, city: true, postalCode: true, createdAt: true,
+  tokenVersion: true, frozenAt: true, address: true, city: true, postalCode: true, createdAt: true,
 } as const;
 
 /** Every request re-checks the database: deactivated accounts and ended sessions are rejected immediately. */
@@ -95,7 +95,7 @@ async function loadUser(kind: Kind) {
     db.session.findUnique({ where: { id: t.sid }, select: { userId: true, kind: true, expiresAt: true } }),
   ]);
   if (!session || session.userId !== t.uid || session.kind !== kind || session.expiresAt < new Date()) return null;
-  if (!user || !user.isActive || user.tokenVersion !== t.ver) return null;
+  if (!user || !user.isActive || user.frozenAt || user.tokenVersion !== t.ver) return null;
   if (kind === "admin" && !isStaffRole(user.role)) return null;
   if (kind === "customer" && (!user.isVerified || user.role !== "CUSTOMER")) return null;
   return user;

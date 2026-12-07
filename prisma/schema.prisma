@@ -33,6 +33,11 @@ model User {
   postalCode     String    @default("")
   lastLoginAt    DateTime?
   createdById    String?
+  /// Super admins only: set by another owner in an emergency, cleared when this person resets their password
+  frozenAt       DateTime?
+  frozenById     String?
+  /// Super admin invited from the Team page who hasn't set a password yet
+  invitedAt      DateTime?
   orders         Order[]
   reviews        Review[]
   savedBag       SavedBag?
@@ -98,29 +103,30 @@ model Category {
 }
 
 model Product {
-  id          String      @id @default(cuid())
-  name        String
-  slug        String      @unique
-  description String      @default("")
-  details     String      @default("")
-  price       Int
-  compareAt   Int?
-  costPrice   Int         @default(0)
-  sku         String      @default("")
-  stock       Int         @default(0)
-  sizes       String      @default("")
-  colors      String      @default("[]")
-  images      String      @default("[]")
-  featured    Boolean     @default(false)
-  active      Boolean     @default(true)
-  rating      Float       @default(0)
-  numReviews  Int         @default(0)
-  categoryId  String
-  category    Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  orderItems  OrderItem[]
-  reviews     Review[]
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
+  id            String         @id @default(cuid())
+  name          String
+  slug          String         @unique
+  description   String         @default("")
+  details       String         @default("")
+  price         Int
+  compareAt     Int?
+  costPrice     Int            @default(0)
+  sku           String         @default("")
+  stock         Int            @default(0)
+  sizes         String         @default("")
+  colors        String         @default("[]")
+  images        String         @default("[]")
+  featured      Boolean        @default(false)
+  active        Boolean        @default(true)
+  rating        Float          @default(0)
+  numReviews    Int            @default(0)
+  categoryId    String
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems    OrderItem[]
+  reviews       Review[]
+  purchaseItems PurchaseItem[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([active, categoryId])
 }
@@ -163,41 +169,41 @@ model Customer {
 }
 
 model Order {
-  id            String      @id @default(cuid())
-  number        Int         @unique
-  customerId    String
-  customer      Customer    @relation(fields: [customerId], references: [id])
-  userId        String?
-  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  name          String
-  email         String
-  phone         String
-  address       String
-  city          String
-  postalCode    String      @default("")
-  notes         String      @default("")
-  subtotal      Int
-  discount      Int         @default(0)
-  couponCode    String      @default("")
-  shipping      Int
-  total         Int
-  costTotal     Int         @default(0)
-  status        String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
-  payment       String      @default("COD")
-  isPaid        Boolean     @default(false)
-  paidAt        DateTime?
-  receiptSentAt DateTime?
-  refundAmount  Int         @default(0)
-  refundedAt    DateTime?
-  deliveredAt   DateTime?
-  reviewAskedAt DateTime?
-  courierName   String      @default("")
-  trackingNumber String     @default("")
-  courierUrl    String      @default("")
-  source        String      @default("WEB") // WEB | MANUAL
-  items         OrderItem[]
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  id             String      @id @default(cuid())
+  number         Int         @unique
+  customerId     String
+  customer       Customer    @relation(fields: [customerId], references: [id])
+  userId         String?
+  user           User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name           String
+  email          String
+  phone          String
+  address        String
+  city           String
+  postalCode     String      @default("")
+  notes          String      @default("")
+  subtotal       Int
+  discount       Int         @default(0)
+  couponCode     String      @default("")
+  shipping       Int
+  total          Int
+  costTotal      Int         @default(0)
+  status         String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  payment        String      @default("COD")
+  isPaid         Boolean     @default(false)
+  paidAt         DateTime?
+  receiptSentAt  DateTime?
+  refundAmount   Int         @default(0)
+  refundedAt     DateTime?
+  deliveredAt    DateTime?
+  reviewAskedAt  DateTime?
+  courierName    String      @default("")
+  trackingNumber String      @default("")
+  courierUrl     String      @default("")
+  source         String      @default("WEB") // WEB | MANUAL
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   @@index([status, createdAt])
   @@index([email])
@@ -277,15 +283,18 @@ model SupportNote {
 }
 
 model Account {
-  id            String    @id @default(cuid())
-  name          String
-  type          String    @default("BANK") // CASH | BANK | WALLET
-  bankName      String    @default("")
-  accountNumber String    @default("")
-  balance       Int       @default(0)
-  isDefault     Boolean   @default(false)
-  expenses      Expense[]
-  createdAt     DateTime  @default(now())
+  id               String            @id @default(cuid())
+  name             String
+  type             String            @default("BANK") // CASH | BANK | WALLET
+  bankName         String            @default("")
+  accountNumber    String            @default("")
+  balance          Int               @default(0)
+  isDefault        Boolean           @default(false)
+  expenses         Expense[]
+  investments      Investment[]
+  supplierPayments SupplierPayment[]
+  profitPayouts    ProfitPayout[]
+  createdAt        DateTime          @default(now())
 }
 
 model Expense {
@@ -303,22 +312,105 @@ model Expense {
 }
 
 model Partner {
-  id          String       @id @default(cuid())
-  name        String
-  email       String       @default("")
-  splitPct    Float        @default(50) // used by CUSTOM split model
-  investments Investment[]
-  createdAt   DateTime     @default(now())
+  id               String            @id @default(cuid())
+  name             String
+  email            String            @default("")
+  splitPct         Float             @default(50) // used by CUSTOM split model
+  investments      Investment[]
+  payouts          ProfitPayout[]
+  supplierPayments SupplierPayment[]
+  /// Settled and left the business: kept for history, no longer in the profit split
+  leftAt           DateTime?
+  /// Their share of profit when they settled, so it isn't shared out again to the partners who stay
+  settledProfit    Int               @default(0)
+  /// The super admin login that belongs to this partner
+  /// Kept to one partner per login by the app (a unique rule here would block deploys on existing data)
+  userId           String?
+  createdAt        DateTime          @default(now())
 }
 
 model Investment {
+  id              String           @id @default(cuid())
+  partnerId       String
+  partner         Partner          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  amount          Int
+  source          String           @default("Bank Transfer")
+  notes           String           @default("")
+  date            DateTime         @default(now())
+  /// The account the money went into (or came out of, for a withdrawal)
+  accountId       String?
+  account         Account?         @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// Set when this capital came from the partner paying a supplier directly
+  supplierPayment SupplierPayment?
+}
+
+model Supplier {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  phone     String     @default("")
+  notes     String     @default("")
+  purchases Purchase[]
+  createdAt DateTime   @default(now())
+}
+
+/// A supplier bill. ORDERED: waiting to arrive, no stock added yet. RECEIVED: stock added.
+model Purchase {
+  id         String            @id @default(cuid())
+  supplierId String
+  supplier   Supplier          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  date       DateTime          @default(now())
+  notes      String            @default("")
+  total      Int
+  status     String            @default("ORDERED")
+  receivedAt DateTime?
+  createdBy  String            @default("")
+  items      PurchaseItem[]
+  payments   SupplierPayment[]
+  createdAt  DateTime          @default(now())
+
+  @@index([status])
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name        String
+  quantity    Int
+  receivedQty Int      @default(0)
+  unitCost    Int
+  /// The product was created by this bill
+  isNew       Boolean  @default(false)
+}
+
+model SupplierPayment {
+  id           String      @id @default(cuid())
+  purchaseId   String
+  purchase     Purchase    @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  amount       Int
+  accountId    String?
+  account      Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  partnerId    String?
+  partner      Partner?    @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  investmentId String?     @unique
+  investment   Investment? @relation(fields: [investmentId], references: [id], onDelete: SetNull)
+  date         DateTime    @default(now())
+  notes        String      @default("")
+  createdAt    DateTime    @default(now())
+}
+
+model ProfitPayout {
   id        String   @id @default(cuid())
   partnerId String
   partner   Partner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   amount    Int
-  source    String   @default("Bank Transfer")
-  notes     String   @default("")
+  accountId String?
+  account   Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
   date      DateTime @default(now())
+  notes     String   @default("")
+  createdAt DateTime @default(now())
 }
 
 model AuditLog {
