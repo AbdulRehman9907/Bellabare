@@ -24,7 +24,7 @@ export default async function Image() {
     (
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#2b1a25", padding: "72px 80px" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} width={532} height={100} alt="" />
+        <img src={logo} width={555} height={100} alt="" />
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 60, color: "#f6f4f3", lineHeight: 1.1 }}>{sf.hero.headline.slice(0, 90)}</div>
           <div style={{ marginTop: 24, fontSize: 30, color: "#d9cfcd" }}>{sf.text.siteDescription.slice(0, 160)}</div>

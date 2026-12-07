@@ -79,7 +79,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 function layout(title: string, body: string) {
   return `<!doctype html><html><body style="margin:0;background:#f6f4f3;font-family:Helvetica,Arial,sans-serif;color:#2b1a25">
   <div style="max-width:520px;margin:0 auto;padding:40px 24px">
-    <p style="font-family:Georgia,serif;font-size:28px;margin:0 0 32px">Bellabare</p>
+    <p style="margin:0 0 32px"><img src="${siteUrl()}/email-logo.png" width="178" height="32" alt="Bellabare" style="display:block;border:0;height:32px;width:178px;font-family:Georgia,serif;font-size:24px;color:#2b1a25"></p>
     <h1 style="font-size:20px;font-weight:600;margin:0 0 16px">${esc(title)}</h1>
     ${body}
     <p style="margin-top:40px;font-size:12px;color:#71656b">Bellabare</p>
