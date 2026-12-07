@@ -1,5 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { formatDate, formatPrice } from "@/lib/utils";
+import { formatDate, formatPrice, thumbUrl } from "@/lib/utils";
 import type { TrackedOrder } from "@/lib/tracked-order";
 
 const STEPS = [
@@ -58,7 +58,7 @@ export function OrderTimeline({ order, currency }: { order: TrackedOrder; curren
             {order.items.map((i, idx) => (
               <li key={idx} className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={i.image} alt="" className="h-12 w-10 bg-sand object-cover" />
+                <img src={thumbUrl(i.image)} alt="" className="h-12 w-10 bg-sand object-cover" />
                 <span>{i.name} <span className="text-muted">× {i.quantity}</span></span>
               </li>
             ))}

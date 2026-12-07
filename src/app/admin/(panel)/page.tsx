@@ -4,7 +4,7 @@ import { getSettings } from "@/lib/settings";
 import { requirePage } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { netProfit } from "@/lib/finance";
-import { formatDate, formatPrice, ORDER_STATUSES, productImages } from "@/lib/utils";
+import { formatDate, formatPrice, ORDER_STATUSES, productImages, thumbUrl } from "@/lib/utils";
 import { Card, CardHeader, PageHeader, StatusBadge, Td, Th } from "@/components/admin/ui";
 
 export const metadata = { title: "Dashboard" };
@@ -201,7 +201,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <li key={prod.id}>
                     <Link href={`/admin/products/${prod.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-paper md:px-5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={productImages(prod.images)[0]} alt="" className="h-10 w-8 rounded-sm bg-sand object-cover" />
+                      <img src={thumbUrl(productImages(prod.images)[0])} alt="" className="h-10 w-8 rounded-sm bg-sand object-cover" />
                       <span className="flex-1 truncate text-sm">{prod.name}</span>
                       <span className={`text-sm font-medium ${prod.stock === 0 ? "text-wine" : ""}`}>{prod.stock}</span>
                     </Link>

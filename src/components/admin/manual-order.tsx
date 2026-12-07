@@ -6,7 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { ArrowLeft, Minus, Plus, Search, X } from "lucide-react";
 import { createManualOrder } from "@/app/admin/ops-actions";
 import { shippingFee } from "@/lib/pricing";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, thumbUrl } from "@/lib/utils";
 import { Field } from "./form-bits";
 
 type P = { id: string; name: string; price: number; stock: number; image: string; sizes: string[]; colors: string[] };
@@ -72,7 +72,7 @@ export function ManualOrderForm({ products, settings }: { products: P[]; setting
                     <li key={p.id}>
                       <button type="button" disabled={p.stock === 0} onClick={() => addProduct(p)} className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-paper disabled:opacity-40">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={p.image} alt="" className="h-10 w-8 bg-sand object-cover" />
+                        <img src={thumbUrl(p.image)} alt="" className="h-10 w-8 bg-sand object-cover" />
                         <span className="flex-1">{p.name}</span>
                         <span className="text-xs text-muted">{p.stock} in stock</span>
                         <span>{price(p.price)}</span>
@@ -91,7 +91,7 @@ export function ManualOrderForm({ products, settings }: { products: P[]; setting
                   return (
                     <li key={l.key} className="flex flex-wrap items-center gap-3 px-5 py-3">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.image} alt="" className="h-14 w-11 bg-sand object-cover" />
+                      <img src={thumbUrl(p.image)} alt="" className="h-14 w-11 bg-sand object-cover" />
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="font-medium">{p.name}</p>
                         <div className="mt-1 flex gap-2">

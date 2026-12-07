@@ -7,7 +7,7 @@ import { getSettings, getStorefront } from "@/lib/settings";
 import { siteUrl } from "@/lib/email";
 import { trackToken } from "@/lib/order-access";
 import { fillOrderMessage, whatsappLink } from "@/lib/order-message";
-import { formatPrice, ORDER_STATUSES } from "@/lib/utils";
+import { formatPrice, ORDER_STATUSES, thumbUrl } from "@/lib/utils";
 import { Card, CardHeader, StatusBadge } from "@/components/admin/ui";
 import { DeleteOrderButton, OrderStatusSelect } from "@/components/admin/order-status";
 import { PrintButton } from "@/components/admin/print-button";
@@ -74,7 +74,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             {order.items.map((i) => (
               <li key={i.id} className="flex items-center gap-4 px-5 py-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={i.image || "/ph/tee"} alt="" className="h-16 w-12 bg-sand object-cover" />
+                <img src={thumbUrl(i.image) || "/ph/tee"} alt="" className="h-16 w-12 bg-sand object-cover" />
                 <div className="flex-1 text-sm">
                   {i.product ? (
                     <Link href={`/admin/products/${i.product.id}`} className="font-medium hover:underline">{i.name}</Link>

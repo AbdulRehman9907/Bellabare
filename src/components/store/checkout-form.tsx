@@ -8,6 +8,7 @@ import { useCart } from "./cart";
 import { useStoreInfo } from "./store-context";
 import { checkCoupon, placeOrder } from "@/app/(store)/actions";
 import { shippingFee as deliveryFee } from "@/lib/pricing";
+import { thumbUrl } from "@/lib/utils";
 
 type User = { name: string; email: string; phone: string; address: string; city: string; postalCode: string } | null;
 type Applied = { code: string; discount: number; freeShipping: boolean; label: string } | null;
@@ -139,7 +140,7 @@ export function CheckoutForm({ user, note }: { user: User; note: string }) {
               <li key={i.key} className="flex gap-3 py-3">
                 <div className="relative w-14 shrink-0 bg-sand">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={i.image} alt="" className="aspect-[4/5] w-full object-cover" />
+                  <img src={thumbUrl(i.image)} alt="" className="aspect-[4/5] w-full object-cover" />
                   <span className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-[10px] text-paper">{i.quantity}</span>
                 </div>
                 <div className="flex-1 text-sm">

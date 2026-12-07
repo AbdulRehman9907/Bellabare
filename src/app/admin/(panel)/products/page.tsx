@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getSettings } from "@/lib/settings";
-import { cn, formatPrice, productImages } from "@/lib/utils";
+import { cn, formatPrice, productImages, thumbUrl } from "@/lib/utils";
 import { param } from "@/lib/input";
 import { Card, Empty, PageHeader, Td, Th } from "@/components/admin/ui";
 import { ProductRowActions, StockInput, ToggleSwitch } from "@/components/admin/product-row";
@@ -87,7 +87,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 <div className="flex gap-3">
                   <Link href={`/admin/products/${p.id}`} className="shrink-0">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={productImages(p.images)[0] ?? "/ph/tee"} alt="" className="h-16 w-13 rounded-sm bg-sand object-cover" />
+                    <img src={thumbUrl(productImages(p.images)[0]) ?? "/ph/tee"} alt="" className="h-16 w-13 rounded-sm bg-sand object-cover" />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -122,7 +122,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     <Td>
                       <Link href={`/admin/products/${p.id}`} className="flex items-center gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={productImages(p.images)[0] ?? "/ph/tee"} alt="" className="h-12 w-10 shrink-0 bg-sand object-cover" />
+                        <img src={thumbUrl(productImages(p.images)[0]) ?? "/ph/tee"} alt="" className="h-12 w-10 shrink-0 bg-sand object-cover" />
                         <span>
                           <span className="font-medium hover:underline">{p.name}</span>
                           <span className="block text-xs text-muted">{p.sku || "No SKU"}</span>

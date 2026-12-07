@@ -1,5 +1,21 @@
 export type Color = { name: string; hex: string };
 
+/** Longest side of the small photo copies made on upload. */
+export const THUMB_SIDE = 800;
+
+/**
+ * The small copy of an uploaded photo, for the shop grid, cart and lists. Photos uploaded before small copies
+ * existed (and pasted links) have no "-t" in the name, so they come back unchanged.
+ */
+export function thumbUrl(url: string): string;
+export function thumbUrl(url: string | undefined | null): string | undefined;
+export function thumbUrl(url: string | undefined | null) {
+  if (!url) return url ?? undefined;
+  return /^(\/uploads\/|https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/products\/)\d+-[0-9a-f]{12}-t\.(jpg|png|webp|gif|avif)$/.test(url)
+    ? url.replace(/-t\.\w+$/, "-t-sm.webp")
+    : url;
+}
+
 export function parseJSON<T>(value: string | null | undefined, fallback: T): T {
   if (!value) return fallback;
   try {

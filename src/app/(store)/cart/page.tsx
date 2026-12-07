@@ -5,6 +5,7 @@ import { Minus, Plus, X } from "lucide-react";
 import { useCart } from "@/components/store/cart";
 import { useStoreInfo } from "@/components/store/store-context";
 import { shippingFee as deliveryFee } from "@/lib/pricing";
+import { thumbUrl } from "@/lib/utils";
 
 export default function CartPage() {
   const { items, update, remove, subtotal, ready } = useCart();
@@ -28,7 +29,7 @@ export default function CartPage() {
               <li key={item.key} className="flex gap-5 py-6">
                 <Link href={`/product/${item.slug}`} className="w-24 shrink-0 bg-sand md:w-28">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={item.image} alt={item.name} className="aspect-[4/5] w-full object-cover" />
+                  <img src={thumbUrl(item.image)} alt={item.name} className="aspect-[4/5] w-full object-cover" />
                 </Link>
                 <div className="flex flex-1 flex-col">
                   <div className="flex justify-between gap-4">

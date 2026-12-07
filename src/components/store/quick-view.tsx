@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import { cn, type Color } from "@/lib/utils";
+import { cn, type Color, thumbUrl } from "@/lib/utils";
 import { useCart } from "./cart";
 import { useStoreInfo } from "./store-context";
 import { Stars } from "./stars";
@@ -44,7 +44,7 @@ export function QuickView({ product, onClose }: { product: QV; onClose: () => vo
               {product.images.map((src, i) => (
                 <button key={src + i} onClick={() => setImg(i)} className={cn("w-12 border", i === img ? "border-ink" : "border-transparent")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="aspect-[4/5] w-full object-cover" />
+                  <img src={thumbUrl(src)} alt="" className="aspect-[4/5] w-full object-cover" />
                 </button>
               ))}
             </div>

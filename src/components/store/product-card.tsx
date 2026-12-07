@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatPrice, productColors, productImages, productSizes } from "@/lib/utils";
+import { formatPrice, productColors, productImages, productSizes, thumbUrl } from "@/lib/utils";
 import { WishButton } from "./wishlist";
 import { QuickView } from "./quick-view";
 import { Stars } from "./stars";
@@ -39,14 +39,14 @@ export function ProductCard({ product, currency, priority }: { product: CardProd
         <Link href={`/product/${product.slug}`} className="block" tabIndex={-1} aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={images[0] ?? "/ph/tee"}
+            src={thumbUrl(images[0]) ?? "/ph/tee"}
             alt={product.name}
             loading={priority ? "eager" : "lazy"}
             className="aspect-[4/5] w-full object-cover"
           />
           {images[1] && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={images[1]} alt="" loading="lazy" className="absolute inset-0 aspect-[4/5] w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
+            <img src={thumbUrl(images[1])} alt="" loading="lazy" className="absolute inset-0 aspect-[4/5] w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
           )}
         </Link>
         <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1 text-xs font-medium">

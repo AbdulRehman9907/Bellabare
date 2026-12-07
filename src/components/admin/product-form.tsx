@@ -7,7 +7,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ImagePlus, Link2, Plus, Star, Tra
 import { deleteProduct, saveProduct, uploadImages } from "@/app/admin/actions";
 import { askConfirm } from "@/components/admin/confirm";
 import { uploadPhotos } from "@/lib/shrink-image";
-import { slugify, type Color } from "@/lib/utils";
+import { slugify, type Color, thumbUrl } from "@/lib/utils";
 
 type Category = { id: string; name: string };
 type Initial = {
@@ -144,7 +144,7 @@ export function ProductForm({ initial, categories, showCost = false, canPrice = 
               {images.map((src, i) => (
                 <div key={src + i} className="group relative bg-sand">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" className="aspect-[4/5] w-full object-cover" />
+                  <img src={thumbUrl(src)} alt="" className="aspect-[4/5] w-full object-cover" />
                   {i === 0 && <span className="label absolute left-1.5 top-1.5 bg-white px-1.5 py-0.5 text-[9px]">Main</span>}
                   {/* Always shown on phones (no hover there); on computers they appear on hover */}
                   <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1 transition-opacity md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100">

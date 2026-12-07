@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, thumbUrl } from "@/lib/utils";
 
 export function ProductGallery({ images, name }: { images: string[]; name: string }) {
   const [active, setActive] = useState(0);
@@ -56,7 +56,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
             {images.map((src, i) => (
               <button key={i} onClick={() => setZoom(i)} className={cn("w-14 border", i === zoom ? "border-ink" : "border-transparent")}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt="" className="aspect-[4/5] w-full object-cover" />
+                <img src={thumbUrl(src)} alt="" className="aspect-[4/5] w-full object-cover" />
               </button>
             ))}
           </div>

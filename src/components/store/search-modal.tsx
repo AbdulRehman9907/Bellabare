@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import { searchProducts, type SearchHit } from "@/app/(store)/search-actions";
 import { useStoreInfo } from "./store-context";
+import { thumbUrl } from "@/lib/utils";
 
 
 export function SearchModal({ open, onClose, categories, hint, ideas }: { open: boolean; onClose: () => void; categories: { name: string; slug: string }[]; hint: string; ideas: string }) {
@@ -96,7 +97,7 @@ export function SearchModal({ open, onClose, categories, hint, ideas }: { open: 
                   <li key={h.id}>
                     <Link href={`/product/${h.slug}`} onClick={onClose} className="flex items-center gap-4 py-3 hover:bg-white">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={h.image} alt="" className="h-16 w-12 bg-sand object-cover" />
+                      <img src={thumbUrl(h.image)} alt="" className="h-16 w-12 bg-sand object-cover" />
                       <div className="flex-1">
                         <p className="text-sm font-medium">{h.name}</p>
                         <p className="text-xs text-muted">{h.category}</p>

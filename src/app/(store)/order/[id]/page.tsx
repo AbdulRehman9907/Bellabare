@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { getCustomer } from "@/lib/auth";
 import { validTrackToken } from "@/lib/order-access";
 import { getSettings } from "@/lib/settings";
-import { formatPrice } from "@/lib/utils";
+import { formatPrice, thumbUrl } from "@/lib/utils";
 import { orderLabel } from "@/lib/pricing";
 
 export const metadata = { title: "Order confirmed", robots: { index: false } };
@@ -46,7 +46,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           {order.items.map((i) => (
             <li key={i.id} className="flex gap-4 p-4">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={i.image} alt="" className="aspect-[4/5] w-14 bg-sand object-cover" />
+              <img src={thumbUrl(i.image)} alt="" className="aspect-[4/5] w-14 bg-sand object-cover" />
               <div className="flex-1 text-sm">
                 <p>{i.name}</p>
                 <p className="text-xs text-muted">{[i.color, i.size].filter(Boolean).join(" / ")} · Qty {i.quantity}</p>

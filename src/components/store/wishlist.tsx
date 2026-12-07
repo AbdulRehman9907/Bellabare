@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Heart, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, thumbUrl } from "@/lib/utils";
 import { useStoreInfo } from "./store-context";
 import { useToast } from "../toast";
 
@@ -110,7 +110,7 @@ export function WishlistDrawer() {
               <li key={i.productId} className="flex items-center gap-4 py-4">
                 <Link href={`/product/${i.slug}`} onClick={() => setOpen(false)} className="w-16 shrink-0 bg-sand">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={i.image} alt="" className="aspect-[4/5] w-full object-cover" />
+                  <img src={thumbUrl(i.image)} alt="" className="aspect-[4/5] w-full object-cover" />
                 </Link>
                 <div className="flex-1">
                   <Link href={`/product/${i.slug}`} onClick={() => setOpen(false)} className="text-sm font-medium">{i.name}</Link>

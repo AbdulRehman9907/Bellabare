@@ -3,7 +3,7 @@ import { ChevronRight, LogOut, Package } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCustomer } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { formatDate, formatPrice } from "@/lib/utils";
+import { formatDate, formatPrice, thumbUrl } from "@/lib/utils";
 import { orderLabel } from "@/lib/pricing";
 import { CustomerPasswordForm, ProfileForm } from "@/components/store/auth-forms";
 import { logout } from "./actions";
@@ -66,7 +66,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   <div className="flex -space-x-3">
                     {o.items.map((i, idx) => (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img key={idx} src={i.image} alt="" className="h-14 w-11 border-2 border-white bg-sand object-cover" />
+                      <img key={idx} src={thumbUrl(i.image)} alt="" className="h-14 w-11 border-2 border-white bg-sand object-cover" />
                     ))}
                   </div>
                   <div className="min-w-0 flex-1">
