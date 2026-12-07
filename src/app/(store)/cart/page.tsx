@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
 import { Minus, Plus, X } from "lucide-react";
 import { useCart } from "@/components/store/cart";
 import { useStoreInfo } from "@/components/store/store-context";
@@ -8,7 +9,10 @@ import { shippingFee as deliveryFee } from "@/lib/pricing";
 import { thumbUrl } from "@/lib/utils";
 
 export default function CartPage() {
-  const { items, update, remove, subtotal, ready } = useCart();
+  const { items, update, remove, subtotal, ready, refreshPrices } = useCart();
+  useEffect(() => {
+    if (ready) refreshPrices();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const { price, shippingFee, freeShippingOver } = useStoreInfo();
   const shipping = subtotal === 0 ? 0 : deliveryFee(subtotal, shippingFee, freeShippingOver);
 

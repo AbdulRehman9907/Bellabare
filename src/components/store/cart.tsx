@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { noteBag } from "@/app/(store)/actions";
+import { bagPrices, noteBag } from "@/app/(store)/actions";
 
 export type CartItem = {
   key: string; // productId|size|color
@@ -25,6 +25,10 @@ type CartCtx = {
   update: (key: string, qty: number) => void;
   remove: (key: string) => void;
   clear: () => void;
+  /** Sets today's prices (from bagPrices or a refused order). */
+  reprice: (prices: Record<string, number>) => void;
+  /** Asks the store for today's prices, since the bag keeps the price from when each item was added. */
+  refreshPrices: () => Promise<void>;
   ready: boolean;
 };
 
@@ -82,6 +86,29 @@ export function CartProvider({ signedIn, children }: { signedIn: boolean; childr
   const remove = useCallback((key: string) => setItems((prev) => prev.filter((i) => i.key !== key)), []);
   const clear = useCallback(() => setItems([]), []);
 
+  const reprice = useCallback((prices: Record<string, number>) => {
+    setItems((prev) => (prev.some((i) => prices[i.productId] !== undefined && prices[i.productId] !== i.price)
+      ? prev.map((i) => (prices[i.productId] !== undefined ? { ...i, price: prices[i.productId] } : i))
+      : prev));
+  }, []);
+
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const refreshPrices = useCallback(async () => {
+    const ids = [...new Set(itemsRef.current.map((i) => i.productId))];
+    if (!ids.length) return;
+    try {
+      reprice(await bagPrices(ids));
+    } catch {
+      // Offline or the store is busy: checkout still refuses an order whose total changed
+    }
+  }, [reprice]);
+
+  // Once, when the bag is read from this browser
+  useEffect(() => {
+    if (ready) refreshPrices();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const value = useMemo(
     () => ({
       items,
@@ -93,9 +120,11 @@ export function CartProvider({ signedIn, children }: { signedIn: boolean; childr
       update,
       remove,
       clear,
+      reprice,
+      refreshPrices,
       ready,
     }),
-    [items, open, add, update, remove, clear, ready]
+    [items, open, add, update, remove, clear, reprice, refreshPrices, ready]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

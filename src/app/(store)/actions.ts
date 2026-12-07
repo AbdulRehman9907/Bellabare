@@ -48,7 +48,7 @@ async function customerCouponUses(code: string, who: { email: string; phone?: st
   return client.order.count({ where: { couponCode: code, status: { not: "CANCELLED" }, OR: or } });
 }
 
-export type CouponPreview = { ok: true; code: string; discount: number; freeShipping: boolean; label: string } | { ok: false; message: string };
+export type CouponPreview = { ok: true; code: string; type: string; value: number; maxDiscount: number; discount: number; freeShipping: boolean; label: string } | { ok: false; message: string };
 
 /** Preview only — the real discount is recalculated inside placeOrder. */
 export async function checkCoupon(input: { code: string; subtotal: number }): Promise<CouponPreview> {
@@ -68,7 +68,18 @@ export async function checkCoupon(input: { code: string; subtotal: number }): Pr
   }
   const { discount, freeShipping } = couponDiscount(coupon, subtotal);
   const label = coupon.type === "PERCENTAGE" ? `${coupon.value}% off` : coupon.type === "FIXED" ? `${formatPrice(coupon.value, settings.currency)} off` : "Free delivery";
-  return { ok: true, code, discount, freeShipping, label };
+  return { ok: true, code, type: coupon.type, value: coupon.value, maxDiscount: coupon.maxDiscount, discount, freeShipping, label };
+}
+
+/** Today's price for each product in a bag. The bag lives in the browser and remembers the price from when it was added. */
+export async function bagPrices(input: unknown): Promise<Record<string, number>> {
+  const ids = z.array(z.string().min(1).max(40)).max(50).safeParse(input);
+  if (!ids.success || !ids.data.length) return {};
+  const [storefront, products] = await Promise.all([
+    getStorefront(),
+    db.product.findMany({ where: { id: { in: ids.data }, ...forSale }, select: { id: true, price: true } }),
+  ]);
+  return Object.fromEntries(products.map((p) => [p.id, unitPrice(p, storefront.deal)]));
 }
 
 /* ---------- Checkout ---------- */
@@ -77,7 +88,7 @@ export async function checkCoupon(input: { code: string; subtotal: number }): Pr
 const MAX_WAITING = 5;
 const WAITING_DAYS = 3;
 
-export async function placeOrder(input: unknown): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+export async function placeOrder(input: unknown): Promise<{ ok: true; id: string } | { ok: false; message: string; prices?: Record<string, number> }> {
   const limited = await limit("checkout");
   if (limited) return { ok: false, message: limited };
 
@@ -147,6 +158,14 @@ export async function placeOrder(input: unknown): Promise<{ ok: true; id: string
 
   const shipping = shippingFee(subtotal - discount, settings.shippingFee, settings.freeShippingOver, freeShip);
   const total = subtotal - discount + shipping;
+  // A price changed (a sale or deal ended) since the bag was filled: never charge more, or less, than the total they saw
+  if (data.expectedTotal !== undefined && data.expectedTotal !== total) {
+    return {
+      ok: false,
+      message: `A price in your bag has changed, so the total is now ${formatPrice(total, settings.currency)}. We've updated your bag. Please check it and place your order again.`,
+      prices: Object.fromEntries(items.map((i) => [i.productId, i.price])),
+    };
+  }
 
   const tooMany = await limit("checkoutDay");
   if (tooMany) return { ok: false, message: tooMany };

@@ -2,21 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Lock, Tag, X } from "lucide-react";
 import { useCart } from "./cart";
 import { useStoreInfo } from "./store-context";
 import { checkCoupon, placeOrder } from "@/app/(store)/actions";
-import { shippingFee as deliveryFee } from "@/lib/pricing";
+import { couponDiscount, shippingFee as deliveryFee } from "@/lib/pricing";
 import { thumbUrl } from "@/lib/utils";
 
 type User = { name: string; email: string; phone: string; address: string; city: string; postalCode: string } | null;
-type Applied = { code: string; discount: number; freeShipping: boolean; label: string } | null;
+type Applied = { code: string; type: string; value: number; maxDiscount: number; freeShipping: boolean; label: string } | null;
 
 const CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Sialkot", "Gujranwala", "Hyderabad"];
 
 export function CheckoutForm({ user, note }: { user: User; note: string }) {
-  const { items, subtotal, clear, ready } = useCart();
+  const { items, subtotal, clear, ready, reprice, refreshPrices } = useCart();
   const { price, shippingFee, freeShippingOver } = useStoreInfo();
   const [error, setError] = useState("");
   const [placed, setPlaced] = useState(false);
@@ -28,10 +28,16 @@ export function CheckoutForm({ user, note }: { user: User; note: string }) {
   const router = useRouter();
 
   // Preview only — the server recalculates every number when the order is placed
-  const discount = coupon ? Math.min(coupon.discount, subtotal) : 0;
+  // Worked out again whenever the bag changes, the same way the server does
+  const discount = coupon ? couponDiscount(coupon, subtotal).discount : 0;
   const afterDiscount = subtotal - discount;
   const shipping = deliveryFee(afterDiscount, shippingFee, freeShippingOver, coupon?.freeShipping);
   const total = afterDiscount + shipping;
+
+  // Today's prices, in case a sale or deal ended since things were added to the bag
+  useEffect(() => {
+    if (ready) refreshPrices();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready) return <div className="min-h-[50vh]" />;
   if (placed) return <div className="mx-auto max-w-xl px-4 py-24 text-center"><p className="font-serif text-4xl">Confirming your order…</p></div>;
@@ -69,6 +75,7 @@ export function CheckoutForm({ user, note }: { user: User; note: string }) {
         postalCode: String(f.get("postalCode") || ""),
         notes: String(f.get("notes") || ""),
         couponCode: coupon?.code ?? "",
+        expectedTotal: total,
         items: items.map((i) => ({ productId: i.productId, size: i.size, color: i.color, quantity: i.quantity })),
       });
       if (res.ok) {
@@ -76,6 +83,10 @@ export function CheckoutForm({ user, note }: { user: User; note: string }) {
         router.push(`/order/${res.id}`);
         clear();
       } else {
+        if (res.prices) {
+          reprice(res.prices);
+          router.refresh(); // picks up a changed delivery fee too
+        }
         setError(res.message);
         window.scrollTo({ top: 0, behavior: "smooth" });
       }

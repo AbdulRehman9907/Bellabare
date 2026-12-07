@@ -55,6 +55,8 @@ export const checkoutSchema = z.object({
   postalCode: line(12).optional().default(""),
   notes: text(500).optional().default(""),
   couponCode: line(40).optional().default(""),
+  // The total shown at checkout, so the order is refused if prices changed in the meantime
+  expectedTotal: z.number().int().min(0).max(100_000_000).optional(),
   items: z
     .array(
       z.object({
