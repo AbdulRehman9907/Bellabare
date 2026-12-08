@@ -79,6 +79,16 @@ details > summary::-webkit-details-marker {
 }
 
 @media print {
+  /* No page margin means the browser has nowhere to print its own date, title and link lines */
+  @page {
+    margin: 0;
+  }
+  body {
+    padding: 12mm 14mm !important;
+    /* Repeat that space on every printed page, not just the first and last */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
   .admin aside,
   .admin .print\:hidden {
     display: none !important;

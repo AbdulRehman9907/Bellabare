@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import QRCode from "qrcode";
 import { ArrowLeft } from "lucide-react";
 import { db } from "@/lib/db";
 import { requirePage } from "@/lib/auth";
@@ -37,6 +38,9 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const flow = ORDER_STATUSES.filter((s) => s !== "CANCELLED");
   const cancelled = order.status === "CANCELLED";
   const toCollect = order.isPaid ? 0 : order.total;
+  // On the printed slip, so whoever receives the parcel can scan straight to the store
+  const shop = siteUrl();
+  const qr = await QRCode.toString(shop, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b1a25", light: "#ffffff" } });
 
   return (
     <>
@@ -176,6 +180,15 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
           <ShipmentForm id={order.id} courierName={order.courierName} trackingNumber={order.trackingNumber} courierUrl={order.courierUrl} notes={order.notes} />
           {order.isPaid && order.refundAmount < order.total && can(me.role, "orders.refund") && <RefundForm key={order.refundAmount} id={order.id} left={order.total - order.refundAmount} />}
           {can(me.role, "orders.delete") && <div className="px-1 print:hidden"><DeleteOrderButton id={order.id} /></div>}
+        </div>
+      </div>
+
+      <div className="mt-8 hidden items-center gap-5 border-t border-ink pt-5 print:flex" style={{ breakInside: "avoid" }}>
+        <div className="h-24 w-24 shrink-0 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+        <div>
+          <p className="text-base font-medium">Thank you for shopping with {settings.storeName}</p>
+          <p className="mt-1 text-sm">Scan to see our new suits</p>
+          <p className="mt-1 text-xs">{shop.replace(/^https?:\/\//, "")}</p>
         </div>
       </div>
     </>
