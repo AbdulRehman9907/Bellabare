@@ -14,6 +14,7 @@ import { PrintButton } from "@/components/admin/print-button";
 import { PaidToggle, ShipmentForm } from "@/components/admin/order-tools";
 import { RefundForm } from "@/components/admin/refund-form";
 import { can } from "@/lib/permissions";
+import { Logo } from "@/components/logo";
 
 export const metadata = { title: "Order" };
 
@@ -34,10 +35,34 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
   const profit = order.total - order.refundAmount - order.shipping - order.costTotal;
   const step = ORDER_STATUSES.indexOf(order.status as (typeof ORDER_STATUSES)[number]);
   const flow = ORDER_STATUSES.filter((s) => s !== "CANCELLED");
+  const cancelled = order.status === "CANCELLED";
+  const toCollect = order.isPaid ? 0 : order.total;
 
   return (
     <>
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* Printed slip header: what a packer or rider needs, nothing from the admin screen */}
+      <div className="mb-6 hidden border-b border-ink pb-4 print:block">
+        <div className="flex items-start justify-between gap-6">
+          <div>
+            <Logo className="h-8" />
+            <p className="mt-2 text-xs">{[settings.contactPhone, settings.businessAddress].filter(Boolean).join(" · ")}</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xl font-medium">Order BB-{order.number}</p>
+            <p className="text-xs">{order.createdAt.toLocaleDateString("en-GB", { dateStyle: "medium" })}</p>
+          </div>
+        </div>
+        {cancelled ? (
+          <p className="mt-4 border-2 border-ink px-4 py-2 text-center text-lg font-medium">Cancelled: do not send</p>
+        ) : (
+          <p className="mt-4 flex items-center justify-between border-2 border-ink px-4 py-2 text-lg font-medium">
+            <span>{toCollect > 0 ? "Cash to collect" : "Already paid"}</span>
+            <span>{toCollect > 0 ? p(toCollect) : "Nothing to collect"}</span>
+          </p>
+        )}
+      </div>
+
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div>
           <Link href="/admin/orders" className="flex items-center gap-1 text-xs text-muted hover:text-ink"><ArrowLeft size={13} /> Orders</Link>
           <div className="mt-2 flex items-center gap-3">
@@ -54,8 +79,8 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
-      {order.status !== "CANCELLED" && (
-        <Card className="mb-4 p-5">
+      {!cancelled && (
+        <Card className="mb-4 p-5 print:hidden">
           <ol className="grid grid-cols-4 gap-2">
             {flow.map((s, i) => (
               <li key={s}>
@@ -77,7 +102,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                 <img src={thumbUrl(i.image) || "/ph/tee"} alt="" className="h-16 w-12 bg-sand object-cover" />
                 <div className="flex-1 text-sm">
                   {i.product ? (
-                    <Link href={`/admin/products/${i.product.id}`} className="font-medium hover:underline">{i.name}</Link>
+                    <Link href={`/admin/products/${i.product.id}`} className="font-medium hover:underline print:no-underline">{i.name}</Link>
                   ) : (
                     <p className="font-medium">{i.name} <span className="text-xs text-muted">(deleted)</span></p>
                   )}
@@ -93,10 +118,11 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             {order.discount > 0 && <div className="flex justify-between text-olive"><dt>Discount{order.couponCode && ` (${order.couponCode})`}</dt><dd>−{p(order.discount)}</dd></div>}
             <div className="flex justify-between"><dt className="text-muted">Delivery</dt><dd>{order.shipping ? p(order.shipping) : "Free"}</dd></div>
             <div className="flex justify-between border-t border-line pt-2 text-base font-medium"><dt>Total</dt><dd>{p(order.total)}</dd></div>
-            <div className="flex items-center justify-between text-xs text-muted"><dt>Cash on delivery</dt><dd className="print:hidden"><PaidToggle id={order.id} paid={order.isPaid} /></dd></div>
+            <div className="flex items-center justify-between text-xs text-muted print:hidden"><dt>Cash on delivery</dt><dd><PaidToggle id={order.id} paid={order.isPaid} /></dd></div>
             {order.refundAmount > 0 && <div className="flex justify-between text-wine"><dt>Refunded{order.refundedAt && ` ${order.refundedAt.toLocaleDateString("en-GB", { dateStyle: "medium" })}`}</dt><dd>−{p(order.refundAmount)}</dd></div>}
-            {finance && (
-              <div className="flex justify-between border-t border-dashed border-line pt-2 text-xs text-muted">
+            {/* A cancelled order earns nothing, so there's no profit to show */}
+            {finance && !cancelled && (
+              <div className="flex justify-between border-t border-dashed border-line pt-2 text-xs text-muted print:hidden">
                 <dt>Stock cost {p(order.costTotal)}, gross profit</dt>
                 <dd className={profit >= 0 ? "text-olive" : "text-wine"}>{p(profit)}</dd>
               </div>
@@ -109,7 +135,7 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             <CardHeader title="Customer" />
             <div className="space-y-1 p-5 text-sm">
               <p className="font-medium">{order.name}</p>
-              <p><a href={`mailto:${order.email}`} className="text-muted hover:text-ink">{order.email}</a></p>
+              <p className="print:hidden"><a href={`mailto:${order.email}`} className="text-muted hover:text-ink">{order.email}</a></p>
               <p><a href={`tel:${order.phone}`} className="text-muted hover:text-ink">{order.phone}</a></p>
               {order.status !== "CANCELLED" && (
                 <div className="space-y-2 pt-3 print:hidden">
@@ -129,11 +155,13 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
                   )}
                 </div>
               )}
+              <div className="print:hidden">
               {can(me.role, "customers") ? (
                 <Link href={`/admin/customers?email=${encodeURIComponent(order.email)}`} className="block pt-2 text-xs text-muted hover:text-ink">{order.customer._count.orders} order{order.customer._count.orders === 1 ? "" : "s"} in total → history</Link>
               ) : (
                 <p className="pt-2 text-xs text-muted">{order.customer._count.orders} order{order.customer._count.orders === 1 ? "" : "s"} in total</p>
               )}
+              </div>
             </div>
           </Card>
           <Card>
@@ -141,6 +169,8 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
             <div className="p-5 text-sm">
               <p>{order.address}</p>
               <p>{order.city}{order.postalCode && ` ${order.postalCode}`}</p>
+              {order.notes && <p className="mt-3 text-xs text-muted print:text-sm print:text-ink">Note: {order.notes}</p>}
+              {order.trackingNumber && <p className="mt-3 hidden text-sm print:block">{order.courierName || "Courier"} tracking: {order.trackingNumber}</p>}
             </div>
           </Card>
           <ShipmentForm id={order.id} courierName={order.courierName} trackingNumber={order.trackingNumber} courierUrl={order.courierUrl} notes={order.notes} />
