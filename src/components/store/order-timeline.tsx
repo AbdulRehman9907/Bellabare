@@ -23,7 +23,10 @@ export function OrderTimeline({ order, currency }: { order: TrackedOrder; curren
       </div>
 
       {cancelled ? (
-        <p className="p-6 text-sm text-muted">This order was cancelled. If you weren&apos;t expecting this, please contact us.</p>
+        <div className="space-y-2 p-6 text-sm">
+          {order.cancelWhy && <p><span className="text-muted">Why: </span>{order.cancelWhy}</p>}
+          <p className="text-muted">If you weren&apos;t expecting this, please contact us.</p>
+        </div>
       ) : (
         <ol className="space-y-0 p-6">
           {STEPS.map((s, i) => {

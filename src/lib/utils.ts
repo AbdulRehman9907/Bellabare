@@ -61,6 +61,21 @@ export function cn(...classes: (string | false | null | undefined)[]) {
 export const ORDER_STATUSES = ["PENDING", "CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** Why an order was cancelled. The label is for staff; the text is what the customer reads. */
+export const CANCEL_REASONS = {
+  CUSTOMER: { label: "Customer asked to cancel", text: "You asked us to cancel it." },
+  NO_ANSWER: { label: "Couldn't reach them by phone", text: "We tried to call you to confirm it but couldn't get through." },
+  STOCK: { label: "Item sold out", text: "An item in it sold out before we could send it." },
+  ADDRESS: { label: "Address problem", text: "We couldn't deliver to the address given." },
+  REFUSED: { label: "Refused or returned by courier", text: "The parcel was refused at delivery or came back to us." },
+  OTHER: { label: "Other (write a note)", text: "" },
+} as const;
+export type CancelReason = keyof typeof CANCEL_REASONS;
+export const isCancelReason = (v: unknown): v is CancelReason => typeof v === "string" && Object.hasOwn(CANCEL_REASONS, v);
+/** The customer-facing "why", or "" when there is none. */
+export const cancelWhy = (reason: string, note: string) =>
+  [isCancelReason(reason) ? CANCEL_REASONS[reason].text : "", note.trim()].filter(Boolean).join(" ");
+
 /** Today as YYYY-MM-DD in Pakistan time, for date fields: just after midnight it's already tomorrow here but not in UTC. */
 export function todayInput() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });

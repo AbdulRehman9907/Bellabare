@@ -189,6 +189,8 @@ model Order {
   total          Int
   costTotal      Int         @default(0)
   status         String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  cancelReason   String      @default("") // a key of CANCEL_REASONS in lib/utils.ts
+  cancelNote     String      @default("") // optional words for the customer
   payment        String      @default("COD")
   isPaid         Boolean     @default(false)
   paidAt         DateTime?

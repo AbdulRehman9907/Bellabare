@@ -1,4 +1,5 @@
 import { maskName, maskPhone } from "./security";
+import { cancelWhy } from "./utils";
 
 export type TrackedOrder = {
   number: number; status: string; createdAt: string; updatedAt: string; total: number;
@@ -6,9 +7,10 @@ export type TrackedOrder = {
   itemCount: number;
   name: string; address: string; phone: string;
   courierName: string; trackingNumber: string; courierUrl: string; full: boolean;
+  cancelWhy: string;
 };
 
-type Row = Omit<TrackedOrder, "createdAt" | "updatedAt" | "itemCount" | "full"> & { createdAt: Date; updatedAt: Date; city: string };
+type Row = Omit<TrackedOrder, "createdAt" | "updatedAt" | "itemCount" | "full" | "cancelWhy"> & { createdAt: Date; updatedAt: Date; city: string; cancelReason: string; cancelNote: string };
 
 /**
  * What the tracking page shows. An order number with an email or phone is easy for someone else to know,
@@ -30,5 +32,7 @@ export function trackedOrder(o: Row, full: boolean): TrackedOrder {
     trackingNumber: o.trackingNumber,
     courierUrl: o.courierUrl,
     full,
+    // The staff note may be personal, so it needs the same proof as the address
+    cancelWhy: o.status === "CANCELLED" ? cancelWhy(o.cancelReason, full ? o.cancelNote : "") : "",
   };
 }

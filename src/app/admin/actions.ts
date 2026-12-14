@@ -14,10 +14,10 @@ import { limit, limitAccount, limitShared } from "@/lib/rate-limit";
 import { generateOtp, generateToken, safeEqualHex, sha256, staffPasswordError, staffResetHash } from "@/lib/security";
 import { emailSchema } from "@/lib/validation";
 import { saveImage } from "@/lib/uploads";
-import { formatPrice, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
+import { cancelWhy, formatPrice, isCancelReason, isLocalPath, ORDER_STATUSES, slugify } from "@/lib/utils";
 import { emailTime, sendEmail, sendEmailLater, siteUrl, templates } from "@/lib/email";
 import { checkAdminCode, deviceName, emailCodeOn, resendAdminCode, startAdminCode } from "@/lib/admin-code";
-import { cut, firstName, isImageUrl, oneLine, tidy, wholeNumber } from "@/lib/input";
+import { cut, firstName, isImageUrl, noLinks, oneLine, removeLinks, tidy, wholeNumber } from "@/lib/input";
 import { lockOrders, ORDER_TX } from "@/lib/order-lock";
 import { trackToken } from "@/lib/order-access";
 
@@ -329,9 +329,14 @@ export async function deleteCategory(id: string): Promise<FormState> {
 
 /* ---------------- Orders ---------------- */
 
-export async function updateOrderStatus(id: string, status: string): Promise<{ error?: string }> {
+export async function updateOrderStatus(id: string, status: string, cancel?: { reason: string; note?: string }): Promise<{ error?: string }> {
   const actor = await requireStaff("orders");
   if (!ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])) return { error: "Unknown status." };
+  // The customer is told why, so a cancel always needs a reason
+  const reason = status === "CANCELLED" ? cancel?.reason ?? "" : "";
+  const note = status === "CANCELLED" ? removeLinks(cut(oneLine(cancel?.note), 300)) : "";
+  if (status === "CANCELLED" && !isCancelReason(reason)) return { error: "Choose why the order is cancelled." };
+  if (reason === "OTHER" && !note) return { error: "Write a short note saying why." };
   const order = await db.order.findUnique({ where: { id }, include: { items: true } });
   if (!order) return { error: "That order no longer exists." };
   if (order.status === status) return {};
@@ -345,6 +350,8 @@ export async function updateOrderStatus(id: string, status: string): Promise<{ e
         data: {
           status,
           deliveredAt: status === "DELIVERED" ? new Date() : null,
+          cancelReason: reason,
+          cancelNote: note,
           ...(status === "DELIVERED" && !order.isPaid ? { isPaid: true, paidAt: new Date(), receiptSentAt: order.receiptSentAt ?? new Date() } : {}),
         },
       });
@@ -368,14 +375,18 @@ export async function updateOrderStatus(id: string, status: string): Promise<{ e
     if (msg.startsWith("STOCK:")) return { error: `Not enough stock to reopen this order: ${msg.slice(6)}.` };
     throw e;
   }
-  await audit(actor, "order.status", `BB-${order.number}`, `${order.status} → ${status}`);
+  await audit(actor, "order.status", `BB-${order.number}`, `${order.status} → ${status}${reason ? ` (${reason}${note ? `: ${note}` : ""})` : ""}`);
   if (["CONFIRMED", "SHIPPED", "DELIVERED", "CANCELLED"].includes(status)) {
-    // Cash is collected on delivery, so this email doubles as the receipt
-    const paid = status === "DELIVERED" && !order.isPaid && !order.receiptSentAt ? formatPrice(order.total, (await getSettings()).currency) : undefined;
+    const settings = await getSettings();
+    const money = (n: number) => formatPrice(n, settings.currency);
+    // Cash is collected on delivery, so the delivered email doubles as the receipt
+    const paid = status === "DELIVERED" && !order.isPaid && !order.receiptSentAt ? money(order.total) : undefined;
     sendEmailLater({
       to: order.email,
       ...templates.orderStatus({
         name: firstName(order.name), number: order.number, status, paid, courier: order.courierName, tracking: order.trackingNumber, courierUrl: order.courierUrl,
+        total: money(order.total), alreadyPaid: order.isPaid ? money(order.total - order.refundAmount) : undefined,
+        why: cancelWhy(reason, noLinks(note)), shopUrl: siteUrl(), contactPhone: settings.contactPhone,
         trackUrl: `${siteUrl()}/track?o=${order.number}&k=${trackToken(order.id)}`,
       }),
     });

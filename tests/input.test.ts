@@ -112,7 +112,7 @@ describe("pictures", () => {
 describe("order tracking without proof of ownership", () => {
   const order = {
     number: 1024, status: "SHIPPED", createdAt: new Date(0), updatedAt: new Date(0), total: 5000, name: "Ayesha Khan", email: "ayesha@example.com", phone: "03001234567", address: "House 5", city: "Lahore",
-    courierName: "TCS", trackingNumber: "T1", courierUrl: "", items: [{ name: "Lace set", image: "/a.jpg", quantity: 2, size: "M", color: "Wine" }, { name: "Socks", image: "", quantity: 1, size: "", color: "" }],
+    courierName: "TCS", trackingNumber: "T1", courierUrl: "", cancelReason: "", cancelNote: "", items: [{ name: "Lace set", image: "/a.jpg", quantity: 2, size: "M", color: "Wine" }, { name: "Socks", image: "", quantity: 1, size: "", color: "" }],
   };
   it("shows progress but nothing private", () => {
     const t = trackedOrder(order, false);
@@ -122,6 +122,12 @@ describe("order tracking without proof of ownership", () => {
   it("shows everything to the owner", () => {
     expect(JSON.stringify(trackedOrder(order, true))).toMatch(/House 5, Lahore/);
     expect(trackedOrder(order, true).items).toHaveLength(2);
+  });
+  it("tells the customer why it was cancelled, with the staff note only for the owner", () => {
+    const c = { ...order, status: "CANCELLED", cancelReason: "STOCK", cancelNote: "Ayesha, we can send it in black." };
+    expect(trackedOrder(c, false).cancelWhy).toBe("An item in it sold out before we could send it.");
+    expect(trackedOrder(c, true).cancelWhy).toMatch(/sold out.*send it in black/);
+    expect(trackedOrder({ ...c, status: "SHIPPED" }, true).cancelWhy).toBe("");
   });
 });
 

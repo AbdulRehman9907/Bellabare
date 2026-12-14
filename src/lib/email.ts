@@ -2,23 +2,31 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { after } from "next/server";
 import { noLinks, removeLinks } from "./input";
+import { getSettings } from "./settings";
 
 /**
  * Same delivery chain as Aura: Brevo HTTP API → Resend API → SMTP (nodemailer).
  * With nothing configured (local dev), emails are printed to the server console instead.
  */
 
-type Mail = { to: string; subject: string; html: string; text: string };
+type Mail = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
 const FROM_NAME = process.env.EMAIL_FROM_NAME || "Bellabare";
 const FROM_ADDR = process.env.EMAIL_FROM || "no-reply@bellabare.com";
+
+/** Replies go to the shop's contact email (Admin > Settings), not to the no-reply sender. */
+async function replyAddress(to: string) {
+  const email = (process.env.EMAIL_REPLY_TO || (await getSettings().then((s) => s.contactEmail).catch(() => ""))).trim();
+  const real = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email !== "hello@bellabare.com"; // the untouched default
+  return real && email.toLowerCase() !== to.toLowerCase() ? email : undefined;
+}
 
 async function viaBrevo(m: Mail) {
   if (!process.env.BREVO_API_KEY) return false;
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json" },
-    body: JSON.stringify({ sender: { name: FROM_NAME, email: FROM_ADDR }, to: [{ email: m.to }], subject: m.subject, htmlContent: m.html, textContent: m.text }),
+    body: JSON.stringify({ sender: { name: FROM_NAME, email: FROM_ADDR }, to: [{ email: m.to }], ...(m.replyTo ? { replyTo: { email: m.replyTo } } : {}), subject: m.subject, htmlContent: m.html, textContent: m.text }),
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) {
@@ -34,7 +42,7 @@ async function viaResend(m: Mail) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: [m.to], subject: m.subject, html: m.html, text: m.text }),
+    body: JSON.stringify({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: [m.to], ...(m.replyTo ? { reply_to: m.replyTo } : {}), subject: m.subject, html: m.html, text: m.text }),
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw new Error(`Resend ${res.status}`);
@@ -49,11 +57,12 @@ async function viaSmtp(m: Mail) {
     secure: Number(process.env.SMTP_PORT) === 465,
     auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
   });
-  await transport.sendMail({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: m.to, subject: m.subject, html: m.html, text: m.text });
+  await transport.sendMail({ from: `${FROM_NAME} <${FROM_ADDR}>`, to: m.to, replyTo: m.replyTo, subject: m.subject, html: m.html, text: m.text });
   return true;
 }
 
-export async function sendEmail(m: Mail) {
+export async function sendEmail(mail: Mail) {
+  const m = { ...mail, replyTo: mail.replyTo ?? (await replyAddress(mail.to)) };
   for (const provider of [viaBrevo, viaResend, viaSmtp]) {
     try {
       if (await provider(m)) return true;
@@ -317,15 +326,71 @@ Only you can change or remove this account once it's set up.`,
         <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
     };
   },
-  orderStatus(o: { name: string; number: number; status: string; trackUrl: string; courier?: string; tracking?: string; courierUrl?: string; paid?: string }) {
-    const extra = o.tracking && o.status !== "CANCELLED"
-      ? `<p>${o.courier ? `Courier: ${esc(o.courier)}<br>` : ""}Tracking number: <strong>${esc(o.tracking)}</strong></p>${o.courierUrl ? `<p><a href="${esc(o.courierUrl)}" style="color:#2b1a25">See it on the courier's website</a></p>` : ""}`
+  orderStatus(o: {
+    name: string; number: number; status: string; trackUrl: string; total: string;
+    courier?: string; tracking?: string; courierUrl?: string;
+    paid?: string; alreadyPaid?: string; why?: string; shopUrl?: string; contactPhone?: string;
+  }) {
+    const n = `BB-${o.number}`;
+    const ask = o.contactPhone ? `Questions? Call or WhatsApp us on ${o.contactPhone}.` : "";
+    const trackLines = o.tracking ? [o.courier ? `Courier: ${o.courier}` : "", `Tracking number: ${o.tracking}`].filter(Boolean) : [];
+    const trackHtml = trackLines.length
+      ? `<p style="background:#fff;border:1px solid #e0dcdb;padding:16px;margin:0 0 16px">${trackLines.map(esc).join("<br>")}${o.courierUrl ? `<br><a href="${esc(o.courierUrl)}" style="color:#2b1a25">See it on the courier's website</a>` : ""}</p>`
       : "";
+    const view = button(o.trackUrl, "View your order");
+    const foot = (t: string) => (t ? `<p style="font-size:13px;color:#71656b">${esc(t)}</p>` : "");
+
+    let subject: string, title: string, lines: string[], html: string;
+    if (o.status === "CONFIRMED") {
+      subject = `Order ${n} is confirmed`;
+      title = "Your order is confirmed";
+      lines = [
+        `Hi ${o.name}, good news: we've confirmed your order ${n} and we're getting it ready.`,
+        `We'll email you again as soon as it's on its way.`,
+        o.alreadyPaid ? `It's already paid, so there's nothing to pay on delivery.` : `Amount to pay on delivery: ${o.total}.`,
+      ];
+      html = lines.map((l) => `<p>${esc(l)}</p>`).join("") + view;
+    } else if (o.status === "SHIPPED") {
+      subject = `Order ${n} is on its way`;
+      title = "Your order is on its way";
+      lines = [
+        `Hi ${o.name}, your order ${n} has left us and is with the courier.`,
+        o.alreadyPaid ? `It's already paid, so there's nothing to pay on delivery.` : `Please keep ${o.total} ready in cash for the rider.`,
+      ];
+      html = `<p>${esc(lines[0])}</p>${trackHtml}<p>${esc(lines[1])}</p>${view}`;
+      lines.splice(1, 0, ...trackLines, ...(o.courierUrl ? [`Courier page: ${o.courierUrl}`] : []));
+    } else if (o.status === "DELIVERED") {
+      subject = `Order ${n} was delivered`;
+      title = "Your order was delivered";
+      lines = [
+        `Hi ${o.name}, your order ${n} has been delivered. Thank you for shopping with Bellabare.`,
+        ...(o.paid ? [`Payment received: ${o.paid}. Keep this email as your receipt.`] : []),
+        `If anything isn't right, let us know and we'll help.`,
+      ];
+      html = lines.map((l) => `<p>${esc(l)}</p>`).join("") + view;
+    } else if (o.status === "CANCELLED") {
+      subject = `Order ${n} has been cancelled`;
+      title = "Your order has been cancelled";
+      const money = o.alreadyPaid
+        ? `You paid ${o.alreadyPaid} for it. We'll send it back to you and email you when the refund is done.`
+        : `You don't need to pay anything.`;
+      lines = [
+        `Hi ${o.name}, we're sorry: your order ${n} has been cancelled.`,
+        ...(o.why ? [`Why: ${o.why}`] : []),
+        money,
+        `If you didn't expect this, or you'd like to order again, just get in touch.`,
+      ];
+      html = `<p>${esc(lines[0])}</p>${o.why ? `<p style="background:#fff;border:1px solid #e0dcdb;padding:16px;margin:0 0 16px"><strong>Why:</strong> ${esc(o.why)}</p>` : ""}<p>${esc(money)}</p><p>${esc(lines[lines.length - 1])}</p>${o.shopUrl ? button(o.shopUrl, "Visit the shop") : ""}<p><a href="${esc(o.trackUrl)}" style="color:#2b1a25">View the order</a></p>`;
+    } else {
+      subject = `Order ${n} was updated`;
+      title = "Your order was updated";
+      lines = [`Hi ${o.name}, your order ${n} has been updated.`];
+      html = `<p>${esc(lines[0])}</p>${view}`;
+    }
     return {
-      subject: `Order BB-${o.number} is ${o.status.toLowerCase()}`,
-      text: `Hi ${o.name}, your order BB-${o.number} is now ${o.status.toLowerCase()}. ${o.tracking && o.status !== "CANCELLED" ? `Tracking: ${o.tracking}. ` : ""}${o.paid ? `Payment received: ${o.paid}. ` : ""}Track: ${o.trackUrl}`,
-      html: layout(`Your order is ${o.status.toLowerCase()}`, `<p>Hi ${esc(o.name)}, order <strong>BB-${o.number}</strong> has been updated.</p>${extra}${o.paid ? `<p>Payment received: <strong>${esc(o.paid)}</strong></p>` : ""}
-        <p><a href="${esc(o.trackUrl)}" style="display:inline-block;background:#2b1a25;color:#f6f4f3;padding:12px 24px;text-decoration:none;border-radius:999px">View order</a></p>`),
+      subject,
+      text: `${lines.join("\n\n")}\n\nYour order: ${o.trackUrl}${ask ? `\n\n${ask}` : ""}`,
+      html: layout(title, html + foot(ask)),
     };
   },
 };

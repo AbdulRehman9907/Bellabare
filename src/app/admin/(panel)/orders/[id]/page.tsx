@@ -8,7 +8,7 @@ import { getSettings, getStorefront } from "@/lib/settings";
 import { siteUrl } from "@/lib/email";
 import { trackToken } from "@/lib/order-access";
 import { fillOrderMessage, whatsappLink } from "@/lib/order-message";
-import { formatPrice, ORDER_STATUSES, thumbUrl } from "@/lib/utils";
+import { CANCEL_REASONS, formatPrice, isCancelReason, ORDER_STATUSES, thumbUrl } from "@/lib/utils";
 import { Card, CardHeader, StatusBadge } from "@/components/admin/ui";
 import { DeleteOrderButton, OrderStatusSelect } from "@/components/admin/order-status";
 import { PrintButton } from "@/components/admin/print-button";
@@ -82,6 +82,16 @@ export default async function OrderDetail({ params }: { params: Promise<{ id: st
           <div className="w-44"><OrderStatusSelect id={order.id} status={order.status} /></div>
         </div>
       </div>
+
+      {cancelled && (
+        <Card className="mb-4 border-wine/40 p-5 print:hidden">
+          <p className="label text-wine">Cancelled</p>
+          <p className="mt-1 text-sm">
+            {isCancelReason(order.cancelReason) ? CANCEL_REASONS[order.cancelReason].label : "No reason was saved."}
+            {order.cancelNote && <span className="block text-muted">Note to customer: {order.cancelNote}</span>}
+          </p>
+        </Card>
+      )}
 
       {!cancelled && (
         <Card className="mb-4 p-5 print:hidden">
